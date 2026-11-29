@@ -11,6 +11,7 @@ from typing import Any
 
 from fpgatrain.quant import FixedPointConfig, LfsrPrng, requantize
 from fpgatrain.reference import (
+    dense_backward_rtl,
     dense_forward,
     mac_step,
     mse_loss_and_grad_from_targets,
@@ -227,6 +228,57 @@ def gen_loss_grad_vectors(count_seqs: int = 1000) -> list[dict[str, Any]]:
     return vectors
 
 
+def gen_dense_bwd_vectors(
+    *,
+    in_dim: int = 4,
+    out_dim: int = 3,
+    p_lanes: int = 2,
+    count_passes: int = 300,
+) -> list[dict[str, Any]]:
+    rng = random.Random(20261129 + in_dim * 23 + out_dim * 37 + p_lanes * 11)
+    prng = LfsrPrng(width=16, seed=0xA5A5)
+    vectors: list[dict[str, Any]] = []
+    for _ in range(count_passes):
+        w = [
+            [rng.randint(-(1 << 13), (1 << 13) - 1) for _ in range(in_dim)]
+            for _ in range(out_dim)
+        ]
+        x = [rng.randint(-(1 << 13), (1 << 13) - 1) for _ in range(in_dim)]
+        g = [rng.randint(-(1 << 13), (1 << 13) - 1) for _ in range(out_dim)]
+        before = prng.words_consumed
+        wg, gin, wgs, gins = dense_backward_rtl(
+            g,
+            x,
+            w,
+            act_frac=10,
+            weight_frac=10,
+            grad_out_frac=12,
+            grad_in_width=16,
+            grad_in_frac=12,
+            weight_grad_width=16,
+            weight_grad_frac=12,
+            accum_width=38,
+            accum_frac=22,
+            p_lanes=p_lanes,
+            rounding="stochastic",
+            saturation=True,
+            prng=prng,
+        )
+        vectors.append(
+            {
+                "x": x,
+                "g": g,
+                "w": w,
+                "weight_grad": wg,
+                "grad_in": gin,
+                "weight_grad_sat_flag": int(wgs),
+                "grad_in_sat_flag": int(gins),
+                "words_consumed": prng.words_consumed - before,
+            }
+        )
+    return vectors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate golden vectors for cocotb tests.")
     parser.add_argument("--out-dir", type=Path, default=Path("build/golden"))
@@ -252,6 +304,9 @@ def main() -> int:
     )
     (args.out_dir / "ft_loss_grad.json").write_text(
         json.dumps(gen_loss_grad_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_dense_bwd.json").write_text(
+        json.dumps(gen_dense_bwd_vectors()), encoding="utf-8"
     )
     print(f"Golden vectors written to {args.out_dir}")
     return 0

@@ -130,3 +130,21 @@ Parameterized MSE loss accumulator and per-class gradient generator (`LOSS_ACC_P
   3. **Gradient path:** `raw_g = (SCALE_2X != 0) ? (error <<< 1) : error` is requantized via `ft_stoch_round` (when `ERR_FRAC > GRAD_FRAC`) or left-shifted/saturated to `(GRAD_WIDTH, GRAD_FRAC)`.
   4. `grad_valid` asserts per class; `loss_valid` asserts only after `last_pred` has been accepted and the final class has been processed, holding `loss_data` stable until `loss_ready`. `sat_flag` is sticky across the entire sequence (reset after `loss_valid && loss_ready` or `rst`).
 - **RNG Policy:** Uses `ROUND_MODE` for every narrowing conversion (`ceil(SHIFT / LFSR_WIDTH)` LFSR words when `ROUND_MODE == 1`, `0` words for `NEAREST`/`TRUNCATE`).
+
+---
+
+## 9. `rtl/ft_dense_bwd.v`
+Parameterized two-stage dense backward layer computing `weight_grad[o][i] = act[i] * grad_out[o]` (Stage 1, `P=1`) and `grad_in[i] = sum_o W[o][i] * grad_out[o]` (Stage 2, `P` lanes).
+
+- **Parameters & Constraints:** `IN_DIM >= 1`, `OUT_DIM >= 1`, `1 <= P <= OUT_DIM`, `ACT_WIDTH >= 2`, `WEIGHT_WIDTH >= 2`, `GRAD_OUT_WIDTH >= 2`, `GRAD_IN_WIDTH >= 2`, `WEIGHT_GRAD_WIDTH >= 2`, `ACC_WIDTH >= WEIGHT_WIDTH + GRAD_OUT_WIDTH`, `ACC_FRAC >= 0`, `ROUND_MODE`, `SATURATE`, `LFSR_WIDTH`.
+- **Ports:** `clk`, `rst`, `act_valid`/`act_ready`/`act_data`, `grad_out_valid`/`grad_out_ready`/`grad_out_data`/`last_grad_out`, `weight_grad_valid`/`weight_grad_ready`/`weight_grad_data`, `grad_in_valid`/`grad_in_ready`/`grad_in_data`, `w_wr_en`/`w_wr_addr`/`w_wr_data`, `w_rd_en`/`w_rd_addr`/`w_rd_data`, `rng_valid`/`rng_ready`/`lfsr_val`, `busy`, `weight_grad_sat_flag`, `grad_in_sat_flag`, `sat_flag`, `error_o`.
+- **Two-Stage Schedule & Serialization:**
+  - **Stage 1** begins only after all `IN_DIM` activation beats and all `OUT_DIM` output-gradient beats (including `last_grad_out`) are accepted; emits `weight_grad[o][i]` in row-major order (`o = 0..OUT_DIM-1`, `i = 0..IN_DIM-1`) at `P=1`.
+  - **Stage 2** begins only after Stage 1 completes and the final `weight_grad` beat is accepted by `weight_grad_ready` (known v0.1 limitation: stalled `weight_grad_ready` delays Stage 2); emits `grad_in[i]` in ascending `i = 0..IN_DIM-1`.
+- **Transposed Access, `P` Lanes & Tail Lanes:**
+  - Weight memory is row-major `addr = o * IN_DIM + i`; Stage 2 reads `W[0][i], W[1][i], ..., W[OUT_DIM-1][i]`.
+  - For each `i`, tiles `t = 0 .. ceil(OUT_DIM/P)-1` process `o = t*P + k` in ascending lane order `k = 0..P-1` with `ACC_POLICY = "saturate_each_add"`. Tail lanes (`t*P + k >= OUT_DIM`) contribute `0`, consume `0` LFSR words, and never saturate.
+- **Saturation Flags & `busy` / `error_o`:**
+  - `weight_grad_sat_flag`, `grad_in_sat_flag`, and `sat_flag = weight_grad_sat_flag || grad_in_sat_flag` clear on `rst` or on the first accepted activation/gradient transfer starting a new pass, and remain sticky for that pass.
+  - `busy = 1` from first accepted activation/gradient beat until the final `grad_in` beat is accepted. While `busy == 1`, `w_wr_en` and `w_rd_en` are ignored and `error_o = 0`. While `!busy`, simultaneous `w_wr_en && w_rd_en` asserts `error_o = 1` for one cycle and performs neither operation.
+- **v0.1 Stochastic LFSR Word Count:** `OUT_DIM * IN_DIM` (`weight_grad`) `+ IN_DIM` (`grad_in`) words per backward pass.

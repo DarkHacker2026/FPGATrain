@@ -199,3 +199,106 @@ def dense_backward(
         for g in grad_out
     ]
     return grad_in, grad_w, grad_b, sat_total
+
+
+def dense_backward_rtl(
+    grad_out: list[int],
+    inputs: list[int],
+    weights: list[list[int]],
+    *,
+    act_frac: int,
+    weight_frac: int,
+    grad_out_frac: int,
+    grad_in_width: int,
+    grad_in_frac: int,
+    weight_grad_width: int,
+    weight_grad_frac: int,
+    accum_width: int,
+    accum_frac: int,
+    p_lanes: int = 1,
+    rounding: str | int = "nearest",
+    saturation: bool = True,
+    prng: LfsrPrng | None = None,
+) -> tuple[list[list[int]], list[int], bool, bool]:
+    """Exact two-stage RTL reference for ``rtl/ft_dense_bwd.v``.
+
+    Stage 1 (``P=1``): emits ``weight_grad[o][i]`` in row-major order ``o=0..OUT-1, i=0..IN-1``.
+    Stage 2 (``P=p_lanes``): emits ``grad_in[i]`` in ascending ``i=0..IN-1``, reducing
+    ``o=0..OUT-1`` in ``P``-lane tiles with ``ACC_POLICY='saturate_each_add'``.
+    Returns ``(weight_grad, grad_in, weight_grad_sat_flag, grad_in_sat_flag)``.
+    """
+    out_dim = len(weights)
+    in_dim = len(inputs)
+    if len(grad_out) != out_dim:
+        raise ValueError(f"grad_out length {len(grad_out)} != out_dim {out_dim}")
+
+    # Stage 1: Weight gradients in row-major order (o=0..OUT-1, i=0..IN-1)
+    dw_prod_frac = act_frac + grad_out_frac
+    weight_grad: list[list[int]] = []
+    wg_sat = False
+    for o in range(out_dim):
+        g_o = require_int(grad_out[o], "grad_out")
+        row: list[int] = []
+        for i in range(in_dim):
+            a_i = require_int(inputs[i], "input")
+            prod = a_i * g_o
+            gw, sat_w = requantize(
+                prod,
+                dw_prod_frac,
+                weight_grad_width,
+                weight_grad_frac,
+                rounding=rounding,
+                saturation=saturation,
+                prng=prng,
+                return_sat=True,
+            )
+            wg_sat = wg_sat or sat_w
+            row.append(gw)
+        weight_grad.append(row)
+
+    # Stage 2: Input gradients in ascending i=0..IN-1 with P-lane tile reduction
+    din_prod_frac = weight_frac + grad_out_frac
+    num_tiles = (out_dim + p_lanes - 1) // p_lanes
+    grad_in: list[int] = []
+    gin_sat = False
+    for i in range(in_dim):
+        acc = 0
+        for tile in range(num_tiles):
+            for lane in range(p_lanes):
+                o = tile * p_lanes + lane
+                if o < out_dim:
+                    w_oi = require_int(weights[o][i], "weight")
+                    g_o = require_int(grad_out[o], "grad_out")
+                    prod = w_oi * g_o
+                    term, sat_t = requantize(
+                        prod,
+                        din_prod_frac,
+                        accum_width,
+                        accum_frac,
+                        rounding=rounding,
+                        saturation=saturation,
+                        prng=prng,
+                        return_sat=True,
+                    )
+                    acc, sat_a = accumulate(
+                        acc,
+                        term,
+                        accum_width,
+                        saturation=saturation,
+                        return_sat=True,
+                    )
+                    gin_sat = gin_sat or sat_t or sat_a
+        din_i, sat_out = requantize(
+            acc,
+            accum_frac,
+            grad_in_width,
+            grad_in_frac,
+            rounding=rounding,
+            saturation=saturation,
+            prng=prng,
+            return_sat=True,
+        )
+        gin_sat = gin_sat or sat_out
+        grad_in.append(din_i)
+
+    return weight_grad, grad_in, wg_sat, gin_sat

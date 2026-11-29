@@ -7,7 +7,7 @@ import math
 import random
 
 from fpgatrain.quant import FixedPointConfig, LfsrPrng, requantize, saturate_or_wrap
-from fpgatrain.reference import dense_forward
+from fpgatrain.reference import dense_backward_rtl, dense_forward
 
 
 def _tiled_dense_forward(
@@ -117,3 +117,47 @@ def test_p_lane_equivalence_no_saturation_and_with_saturation() -> None:
             x_sat, w_sat, [0], cfg_sat, p_lanes=p, seed=0xA5A5
         )
         assert y_sat_p == y_sat_ref and sat_cnt_p == sat_cnt_ref
+
+
+def test_bwd_p_lane_equivalence_no_saturation_no_stochastic() -> None:
+    rng = random.Random(20261129 + 99)
+    x = [rng.randint(-1024, 1024) for _ in range(5)]
+    g = [rng.randint(-1024, 1024) for _ in range(5)]
+    w = [[rng.randint(-1024, 1024) for _ in range(5)] for _ in range(5)]
+    wg_1, gin_1, wgs_1, gins_1 = dense_backward_rtl(
+        g,
+        x,
+        w,
+        act_frac=10,
+        weight_frac=10,
+        grad_out_frac=12,
+        grad_in_width=16,
+        grad_in_frac=12,
+        weight_grad_width=16,
+        weight_grad_frac=12,
+        accum_width=38,
+        accum_frac=22,
+        p_lanes=1,
+        rounding="nearest",
+        saturation=True,
+    )
+    assert not wgs_1 and not gins_1
+    for p in (2, 4):
+        wg_p, gin_p, wgs_p, gins_p = dense_backward_rtl(
+            g,
+            x,
+            w,
+            act_frac=10,
+            weight_frac=10,
+            grad_out_frac=12,
+            grad_in_width=16,
+            grad_in_frac=12,
+            weight_grad_width=16,
+            weight_grad_frac=12,
+            accum_width=38,
+            accum_frac=22,
+            p_lanes=p,
+            rounding="nearest",
+            saturation=True,
+        )
+        assert wg_p == wg_1 and gin_p == gin_1 and not wgs_p and not gins_p

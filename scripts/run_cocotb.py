@@ -468,6 +468,122 @@ def run_ft_loss_grad(sim: str) -> None:
         )
 
 
+def run_ft_dense_bwd(sim: str) -> None:
+    configs = [
+        {
+            "IN_DIM": 1,
+            "OUT_DIM": 1,
+            "P": 1,
+            "ACT_WIDTH": 16,
+            "ACT_FRAC": 10,
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "GRAD_OUT_WIDTH": 16,
+            "GRAD_OUT_FRAC": 12,
+            "GRAD_IN_WIDTH": 16,
+            "GRAD_IN_FRAC": 12,
+            "WEIGHT_GRAD_WIDTH": 16,
+            "WEIGHT_GRAD_FRAC": 12,
+            "ACC_WIDTH": 38,
+            "ACC_FRAC": 22,
+            "ROUND_MODE": 0,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_DIM": 4,
+            "OUT_DIM": 3,
+            "P": 2,
+            "ACT_WIDTH": 16,
+            "ACT_FRAC": 10,
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "GRAD_OUT_WIDTH": 16,
+            "GRAD_OUT_FRAC": 12,
+            "GRAD_IN_WIDTH": 16,
+            "GRAD_IN_FRAC": 12,
+            "WEIGHT_GRAD_WIDTH": 16,
+            "WEIGHT_GRAD_FRAC": 12,
+            "ACC_WIDTH": 38,
+            "ACC_FRAC": 22,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_DIM": 5,
+            "OUT_DIM": 3,
+            "P": 2,
+            "ACT_WIDTH": 16,
+            "ACT_FRAC": 10,
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "GRAD_OUT_WIDTH": 16,
+            "GRAD_OUT_FRAC": 12,
+            "GRAD_IN_WIDTH": 16,
+            "GRAD_IN_FRAC": 12,
+            "WEIGHT_GRAD_WIDTH": 16,
+            "WEIGHT_GRAD_FRAC": 12,
+            "ACC_WIDTH": 38,
+            "ACC_FRAC": 22,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_DIM": 7,
+            "OUT_DIM": 5,
+            "P": 4,
+            "ACT_WIDTH": 16,
+            "ACT_FRAC": 10,
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "GRAD_OUT_WIDTH": 16,
+            "GRAD_OUT_FRAC": 12,
+            "GRAD_IN_WIDTH": 16,
+            "GRAD_IN_FRAC": 12,
+            "WEIGHT_GRAD_WIDTH": 16,
+            "WEIGHT_GRAD_FRAC": 12,
+            "ACC_WIDTH": 38,
+            "ACC_FRAC": 22,
+            "ROUND_MODE": 0,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_DIM": 5,
+            "OUT_DIM": 3,
+            "P": 1,
+            "ACT_WIDTH": 8,
+            "ACT_FRAC": 4,
+            "WEIGHT_WIDTH": 8,
+            "WEIGHT_FRAC": 4,
+            "GRAD_OUT_WIDTH": 8,
+            "GRAD_OUT_FRAC": 4,
+            "GRAD_IN_WIDTH": 8,
+            "GRAD_IN_FRAC": 4,
+            "WEIGHT_GRAD_WIDTH": 8,
+            "WEIGHT_GRAD_FRAC": 4,
+            "ACC_WIDTH": 16,
+            "ACC_FRAC": 8,
+            "ROUND_MODE": 2,
+            "SATURATE": 0,
+            "LFSR_WIDTH": 16,
+        },
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_dense_bwd [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_dense_bwd",
+            sources=[ROOT / "rtl" / "ft_stoch_round.v", ROOT / "rtl" / "ft_dense_bwd.v"],
+            test_module="test_ft_dense_bwd",
+            build_dir=ROOT / "sim_build" / f"ft_dense_bwd_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run FPGATrain cocotb verification suites.")
     parser.add_argument("--sim", default=os.environ.get("SIM", "verilator"))
@@ -481,6 +597,7 @@ def main(argv: list[str] | None = None) -> int:
             "ft_relu_grad",
             "ft_dense_fwd",
             "ft_loss_grad",
+            "ft_dense_bwd",
         ],
     )
     parser.add_argument("--all", action="store_true")
@@ -494,6 +611,7 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_relu_grad(args.sim)
         run_ft_dense_fwd(args.sim)
         run_ft_loss_grad(args.sim)
+        run_ft_dense_bwd(args.sim)
     elif args.module == "ft_lfsr":
         run_ft_lfsr(args.sim)
     elif args.module == "ft_stoch_round":
@@ -508,6 +626,8 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_dense_fwd(args.sim)
     elif args.module == "ft_loss_grad":
         run_ft_loss_grad(args.sim)
+    elif args.module == "ft_dense_bwd":
+        run_ft_dense_bwd(args.sim)
 
     print("ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)", flush=True)
     return 0

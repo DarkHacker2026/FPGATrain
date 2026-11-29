@@ -2,7 +2,7 @@
 """Canonical integer reference operators mirroring RTL modules."""
 
 from fpgatrain.reference.activation import relu, relu_grad
-from fpgatrain.reference.backward import dense_backward
+from fpgatrain.reference.backward import dense_backward, dense_backward_rtl
 from fpgatrain.reference.dense import dense_forward
 from fpgatrain.reference.loss import (
     mse_loss,
@@ -18,6 +18,7 @@ from fpgatrain.reference.update import clip_gradient, sgd_momentum_update, sgd_u
 __all__ = [
     "clip_gradient",
     "dense_backward",
+    "dense_backward_rtl",
     "dense_forward",
     "dot_product",
     "mac_step",

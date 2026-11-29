@@ -228,3 +228,10 @@ Saturation always occurs **after** rounding so that rounding a value near `q_max
 ## 9. `ft_dense_fwd` Tile/Lane Reduction & Forward RNG Contract
 - For any lane parallelism `P >= 1`, `ft_dense_fwd` processes each output neuron in tiles `t = 0 .. ceil(IN_DIM / P) - 1` and reduces lanes `0 -> 1 -> ... -> P - 1` in strict ascending input index order, matching `fpgatrain.reference.dense_forward` bit-for-bit even when intermediate accumulator saturation occurs.
 - Under the promoted v0.1 profile (`ACT_WIDTH=16, ACT_FRAC=10, WEIGHT_WIDTH=16, WEIGHT_FRAC=10, ACC_WIDTH=38, ACC_FRAC=20`), `ACT_FRAC + WEIGHT_FRAC == ACC_FRAC` (`SHIFT=0`), so the MAC datapath consumes `0` LFSR words; stochastic output requantization (`SHIFT=10`, `LFSR_WIDTH=16`) consumes `1` LFSR word per output neuron (`OUT_DIM` words per forward pass).
+
+---
+
+## 10. `ft_dense_bwd` Two-Stage Schedule & Backward RNG Contract
+- **Stage 1 (`weight_grad`, `P=1`):** Emits `weight_grad[o][i] = requantize(act[i] * grad_out[o])` in strict row-major order (`o = 0 .. OUT_DIM-1`, `i = 0 .. IN_DIM-1`), consuming `ceil((ACT_FRAC + GRAD_OUT_FRAC - WEIGHT_GRAD_FRAC) / LFSR_WIDTH)` LFSR words per element when `ROUND_MODE == 1`.
+- **Stage 2 (`grad_in`, parameterized `P`):** Begins only after Stage 1 completes and the final `weight_grad` beat is accepted. For each `i = 0 .. IN_DIM-1`, accesses `W[o][i]` (`addr = o * IN_DIM + i`) in `P`-lane tiles reducing in ascending `o` order with `ACC_POLICY = "saturate_each_add"`, then requantizes `acc` to `(GRAD_IN_WIDTH, GRAD_IN_FRAC)`.
+- **Total v0.1 stochastic LFSR words per backward pass:** `OUT_DIM * IN_DIM` (`weight_grad`, `SHIFT=10`) `+ IN_DIM` (`grad_in`, `SHIFT=10`), with `0` MAC LFSR words (`WEIGHT_FRAC + GRAD_OUT_FRAC == 22 == ACC_FRAC`) and `0` words on inactive tail lanes (`t*P + k >= OUT_DIM`).

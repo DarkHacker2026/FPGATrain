@@ -26,9 +26,11 @@ _EXP_LUT: tuple[int, ...] = tuple(
 )
 
 
-def mse_target_positive(act_width: int, act_frac: int) -> int:
-    """Positive one-hot MSE target in ``(act_width, act_frac)``: normalized 1.0 clamped to q_max."""
-    return min(1 << act_frac, max_int(act_width))
+def mse_target_positive(act_width: int, act_frac: int, target_shift: int = 0) -> int:
+    """Positive one-hot MSE target in ``(act_width, act_frac)``."""
+    shift = act_frac + target_shift
+    raw = (1 << shift) if shift >= 0 else 0
+    return min(raw, max_int(act_width))
 
 
 def mse_loss(
@@ -37,13 +39,14 @@ def mse_loss(
     config: FixedPointConfig,
     *,
     prng: LfsrPrng | None = None,
+    target_shift: int = 0,
 ) -> tuple[int, int]:
     """Compute fixed-point MSE sum ``sum_k (pred_k - target_k)^2`` in ``accum_width``.
 
     Targets are one-hot vectors quantized to ``(act_width, act_frac)`` with
-    ``target_pos = min(1 << act_frac, max_int(act_width))`` and ``target_neg = 0``.
+    ``target_pos = min(1 << (act_frac + target_shift), max_int(act_width))`` and ``target_neg = 0``.
     """
-    pos_target = mse_target_positive(config.act_width, config.act_frac)
+    pos_target = mse_target_positive(config.act_width, config.act_frac, target_shift=target_shift)
     acc = 0
     sat_count = 0
     sq_frac = 2 * config.act_frac
@@ -84,9 +87,10 @@ def mse_loss_grad(
     config: FixedPointConfig,
     *,
     prng: LfsrPrng | None = None,
+    target_shift: int = 0,
 ) -> tuple[list[int], int]:
     """Compute bit-exact integer MSE gradient ``(pred_k - target_k)`` in gradient format."""
-    pos_target = mse_target_positive(config.act_width, config.act_frac)
+    pos_target = mse_target_positive(config.act_width, config.act_frac, target_shift=target_shift)
     grads: list[int] = []
     sat_count = 0
 

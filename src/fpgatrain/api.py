@@ -169,9 +169,9 @@ def quantize_uint8_dataset(
     return [[lut[int(px)] for px in row] for row in images]
 
 
-def _make_loss(model: MLP) -> MSELoss | SoftmaxCrossEntropy:
+def _make_loss(model: MLP, *, target_shift: int = 0) -> MSELoss | SoftmaxCrossEntropy:
     if model.loss_name == "mse":
-        return MSELoss(model.config)
+        return MSELoss(model.config, target_shift=target_shift)
     return SoftmaxCrossEntropy(model.config)
 
 
@@ -191,6 +191,7 @@ def train_step(
     *,
     optimizer: SGD,
     rng_streams: RngStreams,
+    target_shift: int = 0,
 ) -> StepMetrics:
     """Execute one bit-exact integer fixed-point forward + backward + optimizer update step."""
     batch_size = len(batch_inputs)
@@ -198,7 +199,7 @@ def train_step(
         raise ValueError("batch_inputs and batch_labels must be non-empty of equal length")
 
     cfg = model.config
-    loss_fn = _make_loss(model)
+    loss_fn = _make_loss(model, target_shift=target_shift)
     num_layers = len(model.linear_layers)
 
     # Zero batch gradient accumulators
@@ -468,6 +469,8 @@ def simulate_training(
     grad_clip: int | None = None,
     seed: int = 20261128,
     provenance: str = "PYTHON_FIXED_POINT_REFERENCE",
+    target_shift: int = 0,
+    on_epoch_end: Callable[[int, MLP, int, int, int], None] | None = None,
 ) -> TrainingResult:
     """Run deterministic fixed-point simulation training over integer inputs."""
     rng_streams = RngStreams(
@@ -485,10 +488,12 @@ def simulate_training(
     zero_updates = 0
     total_updates = 0
     steps_run = 0
+    epoch_idx = 0
 
     steps_per_epoch = (n_samples + batch_size - 1) // batch_size
     max_steps = steps if steps is not None else epochs * steps_per_epoch
     while steps_run < max_steps:
+        epoch_idx += 1
         perm = order_rng.permutation(n_samples)
         for start in range(0, n_samples, batch_size):
             if steps_run >= max_steps:
@@ -496,12 +501,21 @@ def simulate_training(
             idx_slice = perm[start : start + batch_size]
             bx = [train_inputs[int(i)] for i in idx_slice]
             by = [int(train_labels[int(i)]) for i in idx_slice]
-            metrics = train_step(model, bx, by, optimizer=opt, rng_streams=rng_streams)
+            metrics = train_step(
+                model,
+                bx,
+                by,
+                optimizer=opt,
+                rng_streams=rng_streams,
+                target_shift=target_shift,
+            )
             loss_history.append(float(metrics.loss_q) / float(1 << model.config.accum_frac))
             sat_total += metrics.sat_count
             zero_updates += metrics.zero_updates
             total_updates += metrics.total_updates
             steps_run += 1
+        if on_epoch_end is not None:
+            on_epoch_end(epoch_idx, model, sat_total, zero_updates, total_updates)
 
     val_acc = (
         evaluate_model(model, val_inputs, val_labels)

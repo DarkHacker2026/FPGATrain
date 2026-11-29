@@ -15,19 +15,24 @@ from fpgatrain.reference.loss import (
 class MSELoss:
     """Bit-exact fixed-point MSE loss for one-hot targets quantized to ``act`` format."""
 
-    def __init__(self, config: FixedPointConfig) -> None:
+    def __init__(self, config: FixedPointConfig, *, target_shift: int = 0) -> None:
         self.config = config
+        self.target_shift = target_shift
         self.is_approximate = False
 
     def loss(
         self, preds: list[int], label: int, *, prng: LfsrPrng | None = None
     ) -> tuple[int, int]:
-        return mse_loss(preds, label, self.config, prng=prng)
+        return mse_loss(
+            preds, label, self.config, prng=prng, target_shift=self.target_shift
+        )
 
     def grad(
         self, preds: list[int], label: int, *, prng: LfsrPrng | None = None
     ) -> tuple[list[int], int]:
-        return mse_loss_grad(preds, label, self.config, prng=prng)
+        return mse_loss_grad(
+            preds, label, self.config, prng=prng, target_shift=self.target_shift
+        )
 
 
 class SoftmaxCrossEntropy:

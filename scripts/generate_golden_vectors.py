@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Generate deterministic golden test vectors from canonical Python reference."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+from pathlib import Path
+from typing import Any
+
+from fpgatrain.quant import LfsrPrng, requantize
+from fpgatrain.reference import mac_step
+
+
+def gen_lfsr_vectors(width: int = 16, seed: int = 0xA5A5, count: int = 10000) -> dict[str, Any]:
+    prng = LfsrPrng(width=width, seed=seed)
+    words = [prng.next_word() for _ in range(count)]
+    return {"width": width, "seed": seed, "words": words}
+
+
+def gen_stoch_round_vectors(
+    *,
+    in_width: int = 20,
+    out_width: int = 16,
+    shift: int = 4,
+    rounding: str = "stochastic",
+    saturation: bool = True,
+    lfsr_width: int = 16,
+    seed: int = 0xA5A5,
+    count: int = 10000,
+) -> list[dict[str, Any]]:
+    rng = random.Random(20261128 + in_width * 31 + out_width * 17 + shift * 7)
+    prng = LfsrPrng(width=lfsr_width, seed=seed)
+    lo_in = -(1 << (in_width - 1))
+    hi_in = (1 << (in_width - 1)) - 1
+    vectors: list[dict[str, Any]] = []
+    for _ in range(count):
+        x = rng.randint(lo_in, hi_in)
+        before = prng.words_consumed
+        out, sat = requantize(
+            x,
+            in_frac=shift,
+            out_width=out_width,
+            out_frac=0,
+            rounding=rounding,
+            saturation=saturation,
+            prng=prng,
+            return_sat=True,
+        )
+        vectors.append(
+            {
+                "in_data": x,
+                "out_data": out,
+                "sat_flag": int(sat),
+                "words_consumed": prng.words_consumed - before,
+            }
+        )
+    return vectors
+
+
+def gen_mac_vectors(
+    *,
+    a_width: int = 8,
+    a_frac: int = 4,
+    b_width: int = 8,
+    b_frac: int = 4,
+    acc_width: int = 20,
+    acc_frac: int = 8,
+    rounding: str = "nearest",
+    saturation: bool = True,
+    lfsr_width: int = 16,
+    seed: int = 0xA5A5,
+    count: int = 10000,
+) -> list[dict[str, Any]]:
+    rng = random.Random(20261129 + acc_width * 13 + acc_frac * 5)
+    prng = LfsrPrng(width=lfsr_width, seed=seed)
+    lo_a, hi_a = -(1 << (a_width - 1)), (1 << (a_width - 1)) - 1
+    lo_b, hi_b = -(1 << (b_width - 1)), (1 << (b_width - 1)) - 1
+    prod_frac = a_frac + b_frac
+
+    acc = 0
+    sticky = False
+    vectors: list[dict[str, Any]] = []
+    for idx in range(count):
+        a = rng.randint(lo_a, hi_a)
+        b = rng.randint(lo_b, hi_b)
+        clear_acc = 1 if (idx % 5 == 0) else 0
+        last = 1 if (idx % 5 == 4) else 0
+        if clear_acc:
+            acc = 0
+            sticky = False
+        before = prng.words_consumed
+        acc, sat = mac_step(
+            acc,
+            a,
+            b,
+            prod_frac=prod_frac,
+            accum_width=acc_width,
+            accum_frac=acc_frac,
+            rounding=rounding,
+            saturation=saturation,
+            prng=prng,
+        )
+        sticky = sticky or sat
+        vectors.append(
+            {
+                "a": a,
+                "b": b,
+                "clear_acc": clear_acc,
+                "last": last,
+                "out_data": acc,
+                "overflow": int(sticky),
+                "saturated": int(saturation and sticky),
+                "words_consumed": prng.words_consumed - before,
+            }
+        )
+        if last:
+            sticky = False
+    return vectors
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Generate golden vectors for cocotb tests.")
+    parser.add_argument("--out-dir", type=Path, default=Path("build/golden"))
+    args = parser.parse_args()
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    (args.out_dir / "ft_lfsr.json").write_text(
+        json.dumps(gen_lfsr_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_stoch_round.json").write_text(
+        json.dumps(gen_stoch_round_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_fx_mac.json").write_text(
+        json.dumps(gen_mac_vectors()), encoding="utf-8"
+    )
+    print(f"Golden vectors written to {args.out_dir}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

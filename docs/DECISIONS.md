@@ -84,3 +84,19 @@ All significant architecture, numerical, API, licensing, verification, and tooli
   - Dataset split: `PCG64(20261128).permutation(60000)` $\to$ `[:10000]` train, `[10000:12000]` val, `t10k[:10000]` test
   - Training-step order: `forward_layer_0 -> relu -> forward_layer_1 -> mse_loss -> mse_loss_grad -> backward_layer_1 -> relu_grad -> backward_layer_0 -> batch_normalize -> optimizer_layer_0 -> optimizer_layer_1`
 - **Rationale:** Satisfies the strict validation-only selection protocol and clears the `>= 94.06%` Phase 1c gate (`+0.45 pp` <= `1.00 pp`). Note that the `97%` Float32 baseline remains achievable only on the full 58k training set (`97.81%`), not the 10k subset (`95.06%` SGD / `96.66%` AdamW).
+
+---
+
+## 2026-11-29 — Phase 2 Decisions (RNG Handshake & Width Semantics)
+
+### D-018: Explicit `word_valid`/`word_ready` and `rng_valid`/`rng_ready` Handshake
+- **Decision:** Use explicit valid/ready handshakes between `ft_lfsr` (`word_valid`, `word_ready`, registered `rand_out` available at 0 cycles after reset) and `ft_stoch_round` (`rng_valid`, `rng_ready`). Remove overlapping `en` port from `ft_lfsr`.
+- **Rationale:** Prevents ambiguity during input/output stalls and multiword RNG collection; a random word is consumed strictly on `rng_valid && rng_ready`.
+
+### D-019: `ft_stoch_round` Width Semantics & Multiword Collection Policy
+- **Decision:** Allow `OUT_WIDTH` in `[1, IN_WIDTH]` and `SHIFT` in `[0, IN_WIDTH - 1]`. Rounding removes `SHIFT` fractional bits (`q = floor(x / 2^SHIFT)`), and saturation/wraparound converts the rounded value into `OUT_WIDTH` bits (supporting both natural narrowing `OUT_WIDTH == IN_WIDTH - SHIFT` and range-clipping `OUT_WIDTH < IN_WIDTH - SHIFT`). When `SHIFT > LFSR_WIDTH`, `ft_stoch_round` continues collecting all `ceil(SHIFT / LFSR_WIDTH)` words after accepting an input before accepting the next input.
+- **Rationale:** Keeps hardware width conversion uniform across dense, MAC, and SGD modules without losing RNG synchronization under backpressure.
+
+### D-020: Explicit `ft_fx_mac` Saturation, Wraparound & Overflow Flags
+- **Decision:** Track `sat_this_add` per addition and `sat_acc_sticky` across accumulations (cleared on `clear_acc && in_valid && in_ready` and after `last && in_valid && in_ready`). Expose `overflow_o` (exact mathematical overflow outside `ACC_WIDTH`) and `saturated_o` (`SATURATE=1 && overflow_o`), alongside `sat_flag` (`sat_this_add || sat_acc_sticky`).
+- **Rationale:** Distinguishes wraparound overflow (`SATURATE=0`) from clamping (`SATURATE=1`) while keeping sticky accumulation telemetry exact.

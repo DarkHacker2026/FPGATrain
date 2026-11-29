@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 PYTHON ?= python
 
-.PHONY: help install lint test check-specs check-docs check-licenses fusesoc-check build-pkg clean
+.PHONY: help install lint test cocotb verify check-specs check-docs check-licenses fusesoc-check build-pkg clean
 
 help:
 	@echo "FPGATrain developer targets:"
 	@echo "  install        Install package in editable dev mode"
-	@echo "  lint           Run ruff lint and format check"
+	@echo "  lint           Run ruff and Verilator lint"
 	@echo "  test           Run pytest suite"
+	@echo "  cocotb         Run cocotb verification suites under Verilator"
+	@echo "  verify         Run lint, pytest, cocotb, and spec/doc/license checks"
 	@echo "  check-specs    Validate fixed-point spec and LFSR polynomials"
 	@echo "  check-docs     Validate documentation links and required tables"
 	@echo "  check-licenses Validate LICENSE files and SPDX headers"
@@ -20,9 +22,15 @@ install:
 
 lint:
 	$(PYTHON) -m ruff check .
+	bash scripts/run_verilator_lint.sh
 
 test:
-	$(PYTHON) -m pytest -q
+	PYTHONPATH=src $(PYTHON) -m pytest -q
+
+cocotb:
+	PYTHONPATH=src $(PYTHON) scripts/run_cocotb.py --sim verilator --all
+
+verify: lint test cocotb check-specs check-docs check-licenses
 
 check-specs:
 	$(PYTHON) scripts/check_fixed_point_spec.py

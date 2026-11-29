@@ -7,6 +7,7 @@ import gc
 import gzip
 import hashlib
 import math
+import os
 import struct
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
@@ -102,10 +103,11 @@ def load_mnist_splits(
     dict[str, str],
 ]:
     """Load deterministic MNIST train/validation/test uint8 arrays and file checksums."""
+    env_dir = os.environ.get("FPGATRAIN_DATA_DIR") if "os" in globals() else None
     root = (
         Path(data_dir)
         if data_dir is not None
-        else Path.home() / ".cache" / "fpgatrain" / "mnist"
+        else (Path(env_dir) if env_dir else Path.home() / ".cache" / "fpgatrain" / "mnist")
     )
     raw_dir = root / "MNIST" / "raw"
     files = {

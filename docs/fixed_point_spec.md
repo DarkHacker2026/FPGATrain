@@ -185,6 +185,12 @@ Saturation always occurs **after** rounding so that rounding a value near `q_max
 
 ## 7. RTL Reset & Handshake Conventions
 
+- **Rounding & Width Semantics (`ft_stoch_round`):**
+  - `IN_WIDTH >= 2`, `1 <= OUT_WIDTH <= IN_WIDTH`, `0 <= SHIFT < IN_WIDTH`.
+  - `SHIFT` controls fractional bits removed; `OUT_WIDTH` controls destination integer range (`OUT_WIDTH < IN_WIDTH - SHIFT` performs rounding followed by range saturation/wrap).
+- **LFSR Handshake (`ft_lfsr` <-> `ft_stoch_round`):**
+  - `ft_lfsr` exposes registered `rand_out`, `word_valid` (`~rst`), and `word_ready`. It advances on `word_valid && word_ready`, resets to `SEED` (or `1` if `0`), and loads `seed_val` (or `1` if `0`) on `seed_load` without advancing.
+  - `ft_stoch_round` exposes `rng_valid` / `rng_ready` and consumes `WORD_COUNT = ceil(SHIFT / LFSR_WIDTH)` words on `rng_valid && rng_ready` (including when `r == 0`). Once an input is accepted, it continues collecting all `WORD_COUNT` words before accepting the next input.
 - **Reset:** Synchronous active-high `rst` everywhere in `rtl/`. **Never use `rst_n` in `rtl/`.** Board wrappers in `examples/` may invert an external active-low reset pin before feeding `rst` into `rtl/` cores.
 - **Streaming interfaces:** Valid/ready handshake (`in_valid`/`in_ready`, `out_valid`/`out_ready`) where data transfers occur strictly on `valid && ready`.
 - **Verification & Benchmark Rules:**

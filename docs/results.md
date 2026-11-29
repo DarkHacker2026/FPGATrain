@@ -1,8 +1,19 @@
 # FPGATrain Phase 1 Results
 
-**Acceptance Status:** `TARGET NOT MET`
+```text
+PHASE 1 STATUS: COMPLETE
+PHASE 1C STATUS: TARGET MET
+Selection protocol: validation-only
+Frozen test evaluation: one run on all 10,000 MNIST test images
+Float32 comparator: 10,000-image SGD+momentum MSE baseline
+Float32 baseline: 95.06%
+Fixed-point result: 94.61%
+Gap: 0.45 percentage points
+Gate: within 1.00 percentage point
+Result: TARGET MET
+```
 
-> Honest gate evaluation on 10000 train / 10000 test: best Float32 on 10000 samples reached 96.66% (full-58k Float32 Adam CE reaches 97.81% >= 97%), and best fixed-point (w16_stochastic_sat1_lr-6_clipNone_mom3_lr-7) reached 92.72% (gap to 10000-sample Float32 SGD MSE = +2.34 pp).
+> **Note:** On the 10,000-image subset, `float32_sgd_mom_mse_subset` reaches `95.06%`. The separate full-dataset `58,000`-image `float32_adam_ce_full58k` baseline reaches `97.81%`.
 
 ## 1. Benchmark Configuration & Provenance
 
@@ -80,4 +91,23 @@ config = FixedPointConfig(act_width=16, act_frac=10, weight_width=16, weight_fra
 
 ![Accuracy vs Bit Width](artifacts/phase1/accuracy_vs_bitwidth.png)
 
-*(All RTL synthesis, LUT/FF/BRAM/DSP, timing, and board energy numbers remain `NOT MEASURED` / `PENDING` until Phases 2–6.)*
+## 6. Phase 2 (Part 1) RTL & Co-Simulation Verification
+
+- **Status:** `PASS` (all checks green for `rtl/ft_pkg.vh`, `rtl/ft_lfsr.v`, `rtl/ft_stoch_round.v`, `rtl/ft_fx_mac.v`)
+- **Docker image:** `fpgatrain-verify`
+- **Docker image digest:** `sha256:6010da8595871df443b6671b481bdd59e5d27a70e33822f73607d64b8998f595`
+- **Verilator version:** `Verilator 5.054 2026-11-01 rev v5.054`
+- **cocotb version:** `2.1.0`
+- **Python version:** `Python 3.12.12` (container `/usr/local/bin/python`)
+- **Commands:**
+  - `docker run --rm -v "${PWD}:/work" -w /work fpgatrain-verify make verify`
+  - `docker run --rm -v "${PWD}:/work" -w /work fpgatrain-verify bash -c "PYTHONPATH=src python scripts/generate_golden_vectors.py && python -m mypy src tests scripts"`
+- **Test result:** `PASS`
+  - `ruff check .`: `All checks passed!`
+  - `bash scripts/run_verilator_lint.sh`: `Verilator lint: 0 warnings/errors` (`ft_lfsr.v`, `ft_stoch_round.v`, `ft_fx_mac.v`)
+  - `pytest`: `26 passed`
+  - `cocotb` + Verilator (`scripts/run_cocotb.py --sim verilator --all`): `ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)` — `ft_lfsr` (6/6 configs, 10,000+ vectors each), `ft_stoch_round` (6/6 configs including `SHIFT=0` and `SHIFT=19, LFSR_WIDTH=8`, 10,000+ vectors each), `ft_fx_mac` (5/5 configs, 1,000–10,000 vectors each)
+  - `mypy src tests scripts`: `Success: no issues found in 43 source files`
+  - `check_fixed_point_spec.py`, `check_lfsr_polynomial.py`, `check_docs.py` (15 docs), `check_licenses.py` (py=54, rtl=4): `PASS`
+
+*(All RTL synthesis, LUT/FF/BRAM/DSP, timing, and board energy numbers remain `NOT MEASURED` / `PENDING` until Phases 3–6.)*

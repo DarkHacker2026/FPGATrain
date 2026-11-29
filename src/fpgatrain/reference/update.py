@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from fpgatrain.quant.fixed_point import FixedPointConfig
+from fpgatrain.quant.fixed_point import FixedPointConfig, saturate_or_wrap
 from fpgatrain.quant.rounding import (
     ROUND_STOCHASTIC,
     normalize_round_mode,
@@ -298,3 +298,129 @@ def sgd_momentum_update(
         new_velocity.append(nv_row)
 
     return new_weights, new_velocity, sat_count, zero_updates, total_updates
+
+
+def pow2_scale_rtl(
+    value: int,
+    *,
+    in_frac: int,
+    out_width: int,
+    out_frac: int,
+    scale_shift: int,
+    rounding: str | int = "nearest",
+    saturation: bool = True,
+    prng: LfsrPrng | None = None,
+) -> tuple[int, bool]:
+    """Bit-exact reference for ``rtl/ft_pow2_scale.v``: ``round(value * 2^scale_shift)``."""
+    v = require_int(value, "value")
+    int_shift = require_int(scale_shift, "scale_shift") - in_frac + out_frac
+    if int_shift >= 0:
+        return saturate_or_wrap(v << int_shift, out_width, saturation)
+    rounded = round_shift(v, -int_shift, mode=rounding, prng=prng)
+    return saturate_or_wrap(rounded, out_width, saturation)
+
+
+def sgd_step_rtl(
+    weight_in: int,
+    grad_in: int,
+    *,
+    weight_width: int,
+    weight_frac: int,
+    grad_frac: int,
+    lr_shift: int,
+    freeze: bool = False,
+    rounding: str | int = "nearest",
+    saturation: bool = True,
+    prng: LfsrPrng | None = None,
+) -> tuple[int, bool]:
+    """Bit-exact plain-SGD reference for ``rtl/ft_sgd_update.v`` (``USE_MOMENTUM=0``)."""
+    w = require_int(weight_in, "weight_in")
+    g = require_int(grad_in, "grad_in")
+    if freeze:
+        return w, False
+    w_step, sat_step = pow2_scale_rtl(
+        g,
+        in_frac=grad_frac,
+        out_width=weight_width,
+        out_frac=weight_frac,
+        scale_shift=lr_shift,
+        rounding=rounding,
+        saturation=saturation,
+        prng=prng,
+    )
+    w_out, sat_out = saturate_or_wrap(w - w_step, weight_width, saturation)
+    return w_out, (sat_step or sat_out)
+
+
+def momentum_weight_update_rtl(
+    weight_in: int,
+    momentum_in: int,
+    *,
+    weight_width: int,
+    weight_frac: int,
+    opt_state_frac: int,
+    freeze: bool = False,
+    rounding: str | int = "nearest",
+    saturation: bool = True,
+    prng: LfsrPrng | None = None,
+) -> tuple[int, bool]:
+    """Bit-exact momentum-aware weight update for ``rtl/ft_sgd_update.v`` (``USE_MOMENTUM=1``)."""
+    w = require_int(weight_in, "weight_in")
+    m = require_int(momentum_in, "momentum_in")
+    if freeze:
+        return w, False
+    w_step, sat_step = pow2_scale_rtl(
+        m,
+        in_frac=opt_state_frac,
+        out_width=weight_width,
+        out_frac=weight_frac,
+        scale_shift=0,
+        rounding=rounding,
+        saturation=saturation,
+        prng=prng,
+    )
+    w_out, sat_out = saturate_or_wrap(w - w_step, weight_width, saturation)
+    return w_out, (sat_step or sat_out)
+
+
+def momentum_step_rtl(
+    momentum_in: int,
+    grad_in: int,
+    *,
+    opt_state_width: int,
+    opt_state_frac: int,
+    grad_frac: int,
+    lr_shift: int,
+    momentum_shift: int,
+    freeze: bool = False,
+    rounding: str | int = "nearest",
+    saturation: bool = True,
+    prng: LfsrPrng | None = None,
+) -> tuple[int, bool]:
+    """Bit-exact velocity-only reference for ``rtl/ft_momentum.v``."""
+    m = require_int(momentum_in, "momentum_in")
+    g = require_int(grad_in, "grad_in")
+    if freeze:
+        return m, False
+    v_decayed, sat_d = pow2_scale_rtl(
+        m,
+        in_frac=opt_state_frac,
+        out_width=opt_state_width + 1,
+        out_frac=opt_state_frac,
+        scale_shift=-momentum_shift,
+        rounding=rounding,
+        saturation=saturation,
+        prng=prng,
+    )
+    g_scaled, sat_g = pow2_scale_rtl(
+        g,
+        in_frac=grad_frac,
+        out_width=opt_state_width + 1,
+        out_frac=opt_state_frac,
+        scale_shift=lr_shift,
+        rounding=rounding,
+        saturation=saturation,
+        prng=prng,
+    )
+    v_out, sat_v = saturate_or_wrap(v_decayed + g_scaled, opt_state_width, saturation)
+    return v_out, (sat_d or sat_g or sat_v)

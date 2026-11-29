@@ -584,6 +584,211 @@ def run_ft_dense_bwd(sim: str) -> None:
         )
 
 
+def run_ft_pow2_scale(sim: str) -> None:
+    configs = [
+        {
+            "IN_WIDTH": 16,
+            "IN_FRAC": 12,
+            "OUT_WIDTH": 16,
+            "OUT_FRAC": 10,
+            "SCALE_SHIFT": -7,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_WIDTH": 22,
+            "IN_FRAC": 14,
+            "OUT_WIDTH": 23,
+            "OUT_FRAC": 14,
+            "SCALE_SHIFT": -1,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_WIDTH": 16,
+            "IN_FRAC": 10,
+            "OUT_WIDTH": 16,
+            "OUT_FRAC": 12,
+            "SCALE_SHIFT": 0,
+            "ROUND_MODE": 0,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_WIDTH": 16,
+            "IN_FRAC": 12,
+            "OUT_WIDTH": 12,
+            "OUT_FRAC": 8,
+            "SCALE_SHIFT": -4,
+            "ROUND_MODE": 2,
+            "SATURATE": 0,
+            "LFSR_WIDTH": 16,
+        },
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_pow2_scale [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_pow2_scale",
+            sources=[ROOT / "rtl" / "ft_stoch_round.v", ROOT / "rtl" / "ft_pow2_scale.v"],
+            test_module="test_ft_pow2_scale",
+            build_dir=ROOT / "sim_build" / f"ft_pow2_scale_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
+def run_ft_sgd_update(sim: str) -> None:
+    configs = [
+        {
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "GRAD_WIDTH": 16,
+            "GRAD_FRAC": 12,
+            "OPT_STATE_WIDTH": 22,
+            "OPT_STATE_FRAC": 14,
+            "LR_SHIFT": -7,
+            "USE_MOMENTUM": 0,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "GRAD_WIDTH": 16,
+            "GRAD_FRAC": 12,
+            "OPT_STATE_WIDTH": 22,
+            "OPT_STATE_FRAC": 14,
+            "LR_SHIFT": -10,
+            "USE_MOMENTUM": 0,
+            "ROUND_MODE": 0,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "GRAD_WIDTH": 16,
+            "GRAD_FRAC": 12,
+            "OPT_STATE_WIDTH": 22,
+            "OPT_STATE_FRAC": 14,
+            "LR_SHIFT": -4,
+            "USE_MOMENTUM": 0,
+            "ROUND_MODE": 2,
+            "SATURATE": 0,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "GRAD_WIDTH": 16,
+            "GRAD_FRAC": 12,
+            "OPT_STATE_WIDTH": 22,
+            "OPT_STATE_FRAC": 14,
+            "LR_SHIFT": -7,
+            "USE_MOMENTUM": 1,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "WEIGHT_WIDTH": 12,
+            "WEIGHT_FRAC": 8,
+            "GRAD_WIDTH": 12,
+            "GRAD_FRAC": 8,
+            "OPT_STATE_WIDTH": 16,
+            "OPT_STATE_FRAC": 10,
+            "LR_SHIFT": -7,
+            "USE_MOMENTUM": 1,
+            "ROUND_MODE": 0,
+            "SATURATE": 0,
+            "LFSR_WIDTH": 16,
+        },
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_sgd_update [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_sgd_update",
+            sources=[
+                ROOT / "rtl" / "ft_stoch_round.v",
+                ROOT / "rtl" / "ft_pow2_scale.v",
+                ROOT / "rtl" / "ft_sgd_update.v",
+            ],
+            test_module="test_ft_sgd_update",
+            build_dir=ROOT / "sim_build" / f"ft_sgd_update_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
+def run_ft_momentum(sim: str) -> None:
+    configs = [
+        {
+            "OPT_STATE_WIDTH": 22,
+            "OPT_STATE_FRAC": 14,
+            "GRAD_WIDTH": 16,
+            "GRAD_FRAC": 12,
+            "LR_SHIFT": -7,
+            "MOMENTUM_SHIFT": 1,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "OPT_STATE_WIDTH": 22,
+            "OPT_STATE_FRAC": 14,
+            "GRAD_WIDTH": 16,
+            "GRAD_FRAC": 12,
+            "LR_SHIFT": -10,
+            "MOMENTUM_SHIFT": 2,
+            "ROUND_MODE": 0,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "OPT_STATE_WIDTH": 22,
+            "OPT_STATE_FRAC": 14,
+            "GRAD_WIDTH": 16,
+            "GRAD_FRAC": 12,
+            "LR_SHIFT": -4,
+            "MOMENTUM_SHIFT": 3,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "OPT_STATE_WIDTH": 16,
+            "OPT_STATE_FRAC": 10,
+            "GRAD_WIDTH": 16,
+            "GRAD_FRAC": 10,
+            "LR_SHIFT": -7,
+            "MOMENTUM_SHIFT": 4,
+            "ROUND_MODE": 2,
+            "SATURATE": 0,
+            "LFSR_WIDTH": 16,
+        },
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_momentum [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_momentum",
+            sources=[
+                ROOT / "rtl" / "ft_stoch_round.v",
+                ROOT / "rtl" / "ft_pow2_scale.v",
+                ROOT / "rtl" / "ft_momentum.v",
+            ],
+            test_module="test_ft_momentum",
+            build_dir=ROOT / "sim_build" / f"ft_momentum_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run FPGATrain cocotb verification suites.")
     parser.add_argument("--sim", default=os.environ.get("SIM", "verilator"))
@@ -598,6 +803,9 @@ def main(argv: list[str] | None = None) -> int:
             "ft_dense_fwd",
             "ft_loss_grad",
             "ft_dense_bwd",
+            "ft_pow2_scale",
+            "ft_sgd_update",
+            "ft_momentum",
         ],
     )
     parser.add_argument("--all", action="store_true")
@@ -612,6 +820,9 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_dense_fwd(args.sim)
         run_ft_loss_grad(args.sim)
         run_ft_dense_bwd(args.sim)
+        run_ft_pow2_scale(args.sim)
+        run_ft_sgd_update(args.sim)
+        run_ft_momentum(args.sim)
     elif args.module == "ft_lfsr":
         run_ft_lfsr(args.sim)
     elif args.module == "ft_stoch_round":
@@ -628,6 +839,12 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_loss_grad(args.sim)
     elif args.module == "ft_dense_bwd":
         run_ft_dense_bwd(args.sim)
+    elif args.module == "ft_pow2_scale":
+        run_ft_pow2_scale(args.sim)
+    elif args.module == "ft_sgd_update":
+        run_ft_sgd_update(args.sim)
+    elif args.module == "ft_momentum":
+        run_ft_momentum(args.sim)
 
     print("ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)", flush=True)
     return 0

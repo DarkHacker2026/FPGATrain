@@ -14,9 +14,13 @@ from fpgatrain.reference import (
     dense_backward_rtl,
     dense_forward,
     mac_step,
+    momentum_step_rtl,
+    momentum_weight_update_rtl,
     mse_loss_and_grad_from_targets,
+    pow2_scale_rtl,
     relu,
     relu_grad,
+    sgd_step_rtl,
 )
 
 
@@ -279,6 +283,115 @@ def gen_dense_bwd_vectors(
     return vectors
 
 
+def gen_pow2_scale_vectors(count: int = 2000) -> list[dict[str, Any]]:
+    rng = random.Random(20261129 + 16 * 13 + 16 * 7 - 7 * 3 + 1)
+    prng = LfsrPrng(width=16, seed=0xA5A5)
+    vectors: list[dict[str, Any]] = []
+    for _ in range(count):
+        x = rng.randint(-(1 << 15), (1 << 15) - 1)
+        before = prng.words_consumed
+        y, sat = pow2_scale_rtl(
+            x,
+            in_frac=12,
+            out_width=16,
+            out_frac=10,
+            scale_shift=-7,
+            rounding="stochastic",
+            saturation=True,
+            prng=prng,
+        )
+        vectors.append(
+            {
+                "in_data": x,
+                "out_data": y,
+                "sat_flag": int(sat),
+                "words_consumed": prng.words_consumed - before,
+            }
+        )
+    return vectors
+
+
+def gen_sgd_update_vectors(count: int = 2000) -> list[dict[str, Any]]:
+    rng = random.Random(20261129 + 16 * 17 - 7 * 5 + 1)
+    prng = LfsrPrng(width=16, seed=0xA5A5)
+    vectors: list[dict[str, Any]] = []
+    for i in range(count):
+        w = rng.randint(-(1 << 15), (1 << 15) - 1)
+        g = rng.randint(-(1 << 15), (1 << 15) - 1)
+        frz = i % 19 == 0
+        before = prng.words_consumed
+        w_out, sat = sgd_step_rtl(
+            w,
+            g,
+            weight_width=16,
+            weight_frac=10,
+            grad_frac=12,
+            lr_shift=-7,
+            freeze=frz,
+            rounding="stochastic",
+            saturation=True,
+            prng=prng,
+        )
+        vectors.append(
+            {
+                "weight_in": w,
+                "grad_in": g,
+                "freeze": int(frz),
+                "weight_out": w_out,
+                "sat_flag": int(sat),
+                "words_consumed": prng.words_consumed - before,
+            }
+        )
+    return vectors
+
+
+def gen_momentum_vectors(count: int = 2000) -> list[dict[str, Any]]:
+    rng = random.Random(20261129 + 22 * 19 + 1 * 7 - 7 * 3 + 1)
+    prng = LfsrPrng(width=16, seed=0xA5A5)
+    vectors: list[dict[str, Any]] = []
+    for i in range(count):
+        m = rng.randint(-(1 << 21), (1 << 21) - 1)
+        g = rng.randint(-(1 << 15), (1 << 15) - 1)
+        frz = i % 19 == 0
+        before = prng.words_consumed
+        m_out, sat = momentum_step_rtl(
+            m,
+            g,
+            opt_state_width=22,
+            opt_state_frac=14,
+            grad_frac=12,
+            lr_shift=-7,
+            momentum_shift=1,
+            freeze=frz,
+            rounding="stochastic",
+            saturation=True,
+            prng=prng,
+        )
+        w_tmp, _ = momentum_weight_update_rtl(
+            0,
+            m_out,
+            weight_width=16,
+            weight_frac=10,
+            opt_state_frac=14,
+            freeze=frz,
+            rounding="stochastic",
+            saturation=True,
+            prng=prng,
+        )
+        vectors.append(
+            {
+                "momentum_in": m,
+                "grad_in": g,
+                "freeze": int(frz),
+                "momentum_out": m_out,
+                "weight_step_example": w_tmp,
+                "sat_flag": int(sat),
+                "words_consumed": prng.words_consumed - before,
+            }
+        )
+    return vectors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate golden vectors for cocotb tests.")
     parser.add_argument("--out-dir", type=Path, default=Path("build/golden"))
@@ -307,6 +420,15 @@ def main() -> int:
     )
     (args.out_dir / "ft_dense_bwd.json").write_text(
         json.dumps(gen_dense_bwd_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_pow2_scale.json").write_text(
+        json.dumps(gen_pow2_scale_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_sgd_update.json").write_text(
+        json.dumps(gen_sgd_update_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_momentum.json").write_text(
+        json.dumps(gen_momentum_vectors()), encoding="utf-8"
     )
     print(f"Golden vectors written to {args.out_dir}")
     return 0

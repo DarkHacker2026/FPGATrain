@@ -148,3 +148,35 @@ Parameterized two-stage dense backward layer computing `weight_grad[o][i] = act[
   - `weight_grad_sat_flag`, `grad_in_sat_flag`, and `sat_flag = weight_grad_sat_flag || grad_in_sat_flag` clear on `rst` or on the first accepted activation/gradient transfer starting a new pass, and remain sticky for that pass.
   - `busy = 1` from first accepted activation/gradient beat until the final `grad_in` beat is accepted. While `busy == 1`, `w_wr_en` and `w_rd_en` are ignored and `error_o = 0`. While `!busy`, simultaneous `w_wr_en && w_rd_en` asserts `error_o = 1` for one cycle and performs neither operation.
 - **v0.1 Stochastic LFSR Word Count:** `OUT_DIM * IN_DIM` (`weight_grad`) `+ IN_DIM` (`grad_in`) words per backward pass.
+
+---
+
+## 10. `rtl/ft_pow2_scale.v`
+Parameterized power-of-two fixed-point scaler computing `q_out = round(q_in * 2^(SCALE_SHIFT - IN_FRAC + OUT_FRAC))` followed by `saturate_or_wrap` into `OUT_WIDTH`.
+
+- **Parameters:** `IN_WIDTH=16`, `IN_FRAC=12`, `OUT_WIDTH=16`, `OUT_FRAC=10`, `SCALE_SHIFT=-7`, `ROUND_MODE=1`, `SATURATE=1`, `LFSR_WIDTH=16`.
+- **Behavior:** Sign-extends `in_data` when `OUT_WIDTH > IN_WIDTH` or `|INT_SHIFT| >= IN_WIDTH`, delegates `INT_SHIFT < 0` to `ft_stoch_round` (`ceil(|INT_SHIFT| / LFSR_WIDTH)` LFSR words in stochastic mode), and left-shifts + clamps/wraps when `INT_SHIFT >= 0` (`0` LFSR words).
+
+---
+
+## 11. `rtl/ft_sgd_update.v`
+Parameterized weight-update unit supporting plain SGD (`USE_MOMENTUM=0`) and momentum-aware weight updates (`USE_MOMENTUM=1`).
+
+- **Parameters:** `WEIGHT_WIDTH=16`, `WEIGHT_FRAC=10`, `GRAD_WIDTH=16`, `GRAD_FRAC=12`, `OPT_STATE_WIDTH=22`, `OPT_STATE_FRAC=14`, `LR_SHIFT=-7`, `USE_MOMENTUM=0`, `ROUND_MODE=1`, `SATURATE=1`, `LFSR_WIDTH=16`.
+- **Update Rule:**
+  - `USE_MOMENTUM=0`: `w_step = ft_pow2_scale(grad_in, LR_SHIFT)` (`SHIFT=9` for v0.1 -> `1` LFSR word).
+  - `USE_MOMENTUM=1`: `w_step = ft_pow2_scale(momentum_in, 0)` (`SHIFT=4` for v0.1 -> `1` LFSR word).
+  - `weight_out = saturate_or_wrap(weight_in - w_step)` at `WEIGHT_WIDTH + 2` intermediate bits (`sat_flag` includes both `w_step` and subtraction saturation).
+- **Freeze (`freeze == 1`):** `weight_out = weight_in`, `sat_flag = 0`, `0` LFSR words consumed.
+
+---
+
+## 12. `rtl/ft_momentum.v`
+Parameterized shift-based momentum state updater (**updates only `momentum_out`, never weights**).
+
+- **Parameters:** `OPT_STATE_WIDTH=22`, `OPT_STATE_FRAC=14`, `GRAD_WIDTH=16`, `GRAD_FRAC=12`, `LR_SHIFT=-7`, `MOMENTUM_SHIFT=1`, `ROUND_MODE=1`, `SATURATE=1`, `LFSR_WIDTH=16`.
+- **Update Rule:**
+  1. `v_decayed = ft_pow2_scale(momentum_in, -MOMENTUM_SHIFT)` into `(OPT_STATE_WIDTH + 1, OPT_STATE_FRAC)` (`SHIFT=1` -> `1` LFSR word).
+  2. `g_scaled = ft_pow2_scale(grad_in, LR_SHIFT)` into `(OPT_STATE_WIDTH + 1, OPT_STATE_FRAC)` (`SHIFT=5` -> `1` LFSR word).
+  3. `momentum_out = saturate_or_wrap(v_decayed + g_scaled)` (`0` LFSR words). Total = `2` LFSR words per non-frozen update (`decay` first, `grad_scale` second).
+- **Freeze (`freeze == 1`):** `momentum_out = momentum_in`, `sat_flag = 0`, `0` LFSR words consumed.

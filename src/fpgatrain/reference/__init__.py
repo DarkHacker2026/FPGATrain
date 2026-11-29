@@ -13,7 +13,15 @@ from fpgatrain.reference.loss import (
     softmax_cross_entropy_grad,
 )
 from fpgatrain.reference.mac import dot_product, mac_step
-from fpgatrain.reference.update import clip_gradient, sgd_momentum_update, sgd_update
+from fpgatrain.reference.update import (
+    clip_gradient,
+    momentum_step_rtl,
+    momentum_weight_update_rtl,
+    pow2_scale_rtl,
+    sgd_momentum_update,
+    sgd_step_rtl,
+    sgd_update,
+)
 
 __all__ = [
     "clip_gradient",
@@ -22,14 +30,18 @@ __all__ = [
     "dense_forward",
     "dot_product",
     "mac_step",
+    "momentum_step_rtl",
+    "momentum_weight_update_rtl",
     "mse_loss",
     "mse_loss_and_grad_from_targets",
     "mse_loss_grad",
     "mse_loss_grad_from_targets",
     "mse_target_positive",
+    "pow2_scale_rtl",
     "relu",
     "relu_grad",
     "sgd_momentum_update",
+    "sgd_step_rtl",
     "sgd_update",
     "softmax_cross_entropy_grad",
 ]

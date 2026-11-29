@@ -170,4 +170,25 @@ config = FixedPointConfig(act_width=16, act_frac=10, weight_width=16, weight_fra
   - `cocotb`: `ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)` — `ft_dense_bwd` 5/5 configs (`P=1,2,4`, `IN_DIM=1,4,5,7`, `OUT_DIM=1,3,5`, `ROUND_MODE=0,1,2`, `SATURATE=0,1`, `10,000+` outputs/config, `error_o` simultaneous wr/rd, `busy=1` lock, `OUT_DIM*IN_DIM + IN_DIM` LFSR word count, `0` Python/RTL mismatches, `0` LFSR mismatches)
   - `check_fixed_point_spec.py`, `check_lfsr_polynomial.py`, `check_docs.py` (15 docs), `check_licenses.py` (py=60, rtl=9): `PASS`
 
+## 10. Phase 2 (Part 3c) — `ft_pow2_scale`, `ft_sgd_update`, `ft_momentum` Verification
+
+- **Status:** `PASS` (`PHASE 2 PART 3 COMPLETE` — `ft_pow2_scale`, `ft_sgd_update`, `ft_momentum`)
+- **Docker image:** `fpgatrain-verify`
+- **Docker image digest:** `sha256:6010da8595871df443b6671b481bdd59e5d27a70e33822f73607d64b8998f595`
+- **Verilator version:** `Verilator 5.054 2026-11-01 rev v5.054`
+- **cocotb version:** `2.1.0`
+- **Python version:** `Python 3.12.12`
+- **Commands:**
+  - `docker run --rm -v "${PWD}:/work" -w /work fpgatrain-verify bash -c "make verify && PYTHONPATH=src python scripts/generate_golden_vectors.py && python -m mypy src tests scripts"`
+- **Test summary:**
+  - `ruff check .`: `All checks passed!`
+  - `Verilator lint`: `0 warnings/errors` (all 11 RTL modules)
+  - `pytest`: `28 passed in 8.46s`
+  - `mypy src tests scripts`: `Success: no issues found in 44 source files`
+  - `cocotb`: `ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)` (all 11 RTL modules)
+    - `ft_pow2_scale`: 4/4 configs (`10,000` vectors/config, `0` mismatches)
+    - `ft_sgd_update`: 5/5 configs (`USE_MOMENTUM=0/1`, `LR_SHIFT=-10/-7/-4`, `ROUND_MODE=0/1/2`, `SATURATE=0/1`, `freeze=0/1`, `10,000` vectors/config, `0` mismatches)
+    - `ft_momentum`: 4/4 configs (`MOMENTUM_SHIFT=1..4`, `LR_SHIFT=-10/-7/-4`, `ROUND_MODE=0/1/2`, `SATURATE=0/1`, `freeze=0/1`, 2-word stochastic sequence `decay` then `g_scale`, `10,000` vectors/config, `0` mismatches)
+  - `check_fixed_point_spec.py`, `check_lfsr_polynomial.py`, `check_docs.py` (15 docs), `check_licenses.py` (py=63, rtl=12): `PASS`
+
 *(All RTL synthesis, LUT/FF/BRAM/DSP, timing, and board energy numbers remain `NOT MEASURED` / `PENDING` until Phases 3–6.)*

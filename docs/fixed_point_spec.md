@@ -235,3 +235,15 @@ Saturation always occurs **after** rounding so that rounding a value near `q_max
 - **Stage 1 (`weight_grad`, `P=1`):** Emits `weight_grad[o][i] = requantize(act[i] * grad_out[o])` in strict row-major order (`o = 0 .. OUT_DIM-1`, `i = 0 .. IN_DIM-1`), consuming `ceil((ACT_FRAC + GRAD_OUT_FRAC - WEIGHT_GRAD_FRAC) / LFSR_WIDTH)` LFSR words per element when `ROUND_MODE == 1`.
 - **Stage 2 (`grad_in`, parameterized `P`):** Begins only after Stage 1 completes and the final `weight_grad` beat is accepted. For each `i = 0 .. IN_DIM-1`, accesses `W[o][i]` (`addr = o * IN_DIM + i`) in `P`-lane tiles reducing in ascending `o` order with `ACC_POLICY = "saturate_each_add"`, then requantizes `acc` to `(GRAD_IN_WIDTH, GRAD_IN_FRAC)`.
 - **Total v0.1 stochastic LFSR words per backward pass:** `OUT_DIM * IN_DIM` (`weight_grad`, `SHIFT=10`) `+ IN_DIM` (`grad_in`, `SHIFT=10`), with `0` MAC LFSR words (`WEIGHT_FRAC + GRAD_OUT_FRAC == 22 == ACC_FRAC`) and `0` words on inactive tail lanes (`t*P + k >= OUT_DIM`).
+
+---
+
+## 11. Optimizer Scaling & Update RNG Contract (`ft_pow2_scale`, `ft_sgd_update`, `ft_momentum`)
+- **`ft_pow2_scale`:** Computes `q_out = round(q_in * 2^(SCALE_SHIFT - IN_FRAC + OUT_FRAC))` with explicit source/destination formats and `ROUND_MODE` / `SATURATE`. Narrowing shifts (`INT_SHIFT < 0`) consume `ceil(|INT_SHIFT| / LFSR_WIDTH)` LFSR words in stochastic mode; non-narrowing shifts (`INT_SHIFT >= 0`) and `NEAREST`/`TRUNCATE` modes consume `0` words.
+- **Plain SGD (`ft_sgd_update`, `USE_MOMENTUM=0`):** `w_step = ft_pow2_scale(grad_in, LR_SHIFT)`, `weight_out = saturate_or_wrap(weight_in - w_step)` (`SHIFT=9` for v0.1 -> **1 LFSR word** per non-frozen update).
+- **Momentum State Update (`ft_momentum`, velocity only):**
+  1. `v_decayed = ft_pow2_scale(momentum_in, -MOMENTUM_SHIFT)` (`SHIFT=1` -> **1 LFSR word**)
+  2. `g_scaled = ft_pow2_scale(grad_in, LR_SHIFT)` (`SHIFT=5` -> **1 LFSR word**)
+  3. `momentum_out = saturate_or_wrap(v_decayed + g_scaled)` (`0` LFSR words). Total = **2 LFSR words** per non-frozen update (`decay` word first, `grad_scale` word second).
+- **Momentum-Aware Weight Update (`ft_sgd_update`, `USE_MOMENTUM=1`):** `w_step = ft_pow2_scale(momentum_in, 0)`, `weight_out = saturate_or_wrap(weight_in - w_step)` (`SHIFT=4` -> **1 LFSR word** per non-frozen update).
+- **Freeze (`freeze == 1`):** Output passes `weight_in` / `momentum_in` unchanged, `sat_flag = 0`, and **0 LFSR words** are consumed.

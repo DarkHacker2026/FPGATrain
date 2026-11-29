@@ -60,3 +60,59 @@ Parameterized signed fixed-point multiply-accumulate unit.
   - `saturated_o`: `1` iff `SATURATE == 1 && overflow_o == 1` (`0` when `SATURATE == 0`).
   - `sat_flag`: `sat_this_add || sat_acc_sticky` (sticky cleared on `clear_acc && in_valid && in_ready` and after `last && in_valid && in_ready`).
 - **Latency / Throughput:** 1 cycle per MAC step when `PROD_FRAC <= ACC_FRAC` (`1 MAC/cycle`); multi-cycle when `PROD_FRAC > ACC_FRAC` requires multiword stochastic rounding.
+
+---
+
+## 5. `rtl/ft_dense_fwd.v`
+Parameterized `P`-lane signed fixed-point dense forward layer (`y = W x (+ b)`), without embedded ReLU.
+
+- **Parameters & Constraints:**
+  - `IN_DIM >= 1`, `OUT_DIM >= 1`, `1 <= P <= IN_DIM`
+  - `ACT_WIDTH >= 2`, `WEIGHT_WIDTH >= 2`, `ACC_WIDTH >= ACT_WIDTH + WEIGHT_WIDTH`, `ACC_FRAC >= 0`
+  - `USE_BIAS` (`0` or `1`), `ROUND_MODE` (`0=NEAREST`, `1=STOCHASTIC`, `2=TRUNCATE`), `SATURATE` (`1=clamp`, `0=wraparound`), `LFSR_WIDTH` (`{8, 12, 16, 24, 32}`)
+  - Default v0.1 profile: `ACT_WIDTH=16, ACT_FRAC=10, WEIGHT_WIDTH=16, WEIGHT_FRAC=10, ACC_WIDTH=38, ACC_FRAC=20`.
+- **Ports:**
+  - Clock/reset: `clk`, `rst` (synchronous active-high).
+  - Activation stream: `act_valid`, `act_ready`, `act_data[ACT_WIDTH-1:0]`, `clear_acc`, `last_act`.
+  - Weight memory: `w_wr_en`, `w_wr_addr`, `w_wr_data[WEIGHT_WIDTH-1:0]`, `w_rd_en`, `w_rd_addr`, `w_rd_data[WEIGHT_WIDTH-1:0]`.
+  - Bias memory: `b_wr_en`, `b_wr_addr`, `b_wr_data[WEIGHT_WIDTH-1:0]` (ignored when `USE_BIAS == 0`).
+  - RNG handshake: `rng_valid`, `rng_ready`, `lfsr_val[LFSR_WIDTH-1:0]`.
+  - Status & output stream: `busy`, `out_valid`, `out_ready`, `out_data[ACT_WIDTH-1:0]`, `sat_flag`.
+- **Configuration Locking (`busy`):**
+  - `busy = 1` from acceptance of the first activation until the final output beat (`OUT_DIM - 1`) is accepted.
+  - While `busy == 1`, `w_wr_en`, `w_rd_en`, and `b_wr_en` are ignored and no new forward pass may start (`act_ready = 0` once `last_act` is accepted).
+- **Weight Memory Layout & Timing:**
+  - Row-major `W[output][input]`, `addr = output_index * IN_DIM + input_index` (transpose-free).
+  - Synchronous writes take effect on the next rising clock edge; `w_rd_en == 1` produces registered `w_rd_data` on the next rising clock edge (for verification/host readback only).
+  - Simultaneous `w_wr_en == 1 && w_rd_en == 1` is unsupported and prohibited by protocol (`w_wr_en` takes precedence if asserted together while `!busy`).
+- **`clear_acc` & `last_act`:**
+  - On an accepted first activation with `clear_acc == 1`, all `OUT_DIM` accumulators initialize to `0` (`USE_BIAS == 0`) or aligned `bias[o]` (`USE_BIAS != 0`). With `clear_acc == 0`, accumulation continues from prior `acc_mem[o]`.
+  - `clear_acc` and `last_act` may both be `1` on the same beat only when `IN_DIM == 1`.
+- **`P`-Lane Scheduling & Reduction Order:**
+  - For each `o = 0 .. OUT_DIM - 1`, tiles `t = 0 .. ceil(IN_DIM / P) - 1` compute `P` products in parallel and reduce in strict ascending lane order `k = 0 -> 1 -> ... -> P - 1` with per-step `saturate_or_wrap`.
+  - Inactive tail lanes (`t*P + k >= IN_DIM`) contribute `0`, consume `0` LFSR words, and do not affect saturation.
+- **Output Requantization & LFSR Consumption:**
+  - When `ACC_FRAC > ACT_FRAC` (`SHIFT = ACC_FRAC - ACT_FRAC`), `ft_stoch_round` rounds by `SHIFT` and saturates/wraps into `ACT_WIDTH` (`sat_flag` includes this conversion). Under v0.1 (`38->16`, `SHIFT=10`, `LFSR_WIDTH=16`), MAC consumes `0` LFSR words and output requantization consumes `1` LFSR word per output neuron (`OUT_DIM` words total per forward pass) in stochastic mode, or `0` words in nearest/truncate mode.
+  - When `ACC_FRAC <= ACT_FRAC`, `acc` is left-shifted by `ACT_FRAC - ACC_FRAC` and saturated/wrapped into `ACT_WIDTH`, consuming `0` LFSR words.
+- **Latency / Throughput:**
+  - After `last_act`, compute requires `OUT_DIM * ceil(IN_DIM / P)` MAC cycles plus `1 + WORD_COUNT` requantization/output-register cycles per output neuron (best-case MAC throughput: one output neuron per `ceil(IN_DIM / P)` cycles plus requantization).
+
+---
+
+## 6. `rtl/ft_relu.v`
+Parameterized signed fixed-point ReLU activation with elastic 1-entry output register (`in_ready = !out_valid || out_ready`).
+
+- **Parameters:** `DATA_WIDTH = 16` (`>= 2`), `FRAC_BITS = 10` (interface metadata only; unused in arithmetic).
+- **Ports:** `clk`, `rst`, `in_valid`, `in_ready`, `in_data[DATA_WIDTH-1:0]`, `out_valid`, `out_ready`, `out_data[DATA_WIDTH-1:0]`.
+- **Semantics:** `out_data = ($signed(in_data) > 0) ? in_data : 0` (exact `0` maps to `0`).
+- **Latency / Throughput:** 1-cycle registered latency, `1 element/cycle` steady-state throughput.
+
+---
+
+## 7. `rtl/ft_relu_grad.v`
+Parameterized signed fixed-point ReLU backward gradient gate with elastic 1-entry output register (`in_ready = !out_valid || out_ready`).
+
+- **Parameters:** `DATA_WIDTH = 16` (`>= 2`), `FRAC_BITS = 10` (interface metadata only; unused in arithmetic).
+- **Ports:** `clk`, `rst`, `in_valid`, `in_ready`, `forward_act[DATA_WIDTH-1:0]`, `grad_in[DATA_WIDTH-1:0]`, `out_valid`, `out_ready`, `grad_out[DATA_WIDTH-1:0]`.
+- **Semantics:** `grad_out = ($signed(forward_act) > 0) ? grad_in : 0` (exact `0` maps to `0`).
+- **Latency / Throughput:** 1-cycle registered latency, `1 element/cycle` steady-state throughput.

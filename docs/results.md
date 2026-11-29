@@ -93,12 +93,15 @@ config = FixedPointConfig(act_width=16, act_frac=10, weight_width=16, weight_fra
 
 ## 6. Phase 2 (Part 1) RTL & Co-Simulation Verification
 
-- **Status:** `PASS` (all checks green for `rtl/ft_pkg.vh`, `rtl/ft_lfsr.v`, `rtl/ft_stoch_round.v`, `rtl/ft_fx_mac.v`)
+- **Status:** `PHASE 2 PART 1 STATUS: VERIFIED VIA DOCKER` (`Commit: babe80a`)
+- **Modules:** `ft_lfsr`, `ft_stoch_round`, `ft_fx_mac`
 - **Docker image:** `fpgatrain-verify`
 - **Docker image digest:** `sha256:6010da8595871df443b6671b481bdd59e5d27a70e33822f73607d64b8998f595`
 - **Verilator version:** `Verilator 5.054 2026-11-01 rev v5.054`
 - **cocotb version:** `2.1.0`
 - **Python version:** `Python 3.12.12` (container `/usr/local/bin/python`)
+- **Lint warnings/errors:** `0`
+- **Cocotb mismatches:** `0`
 - **Commands:**
   - `docker run --rm -v "${PWD}:/work" -w /work fpgatrain-verify make verify`
   - `docker run --rm -v "${PWD}:/work" -w /work fpgatrain-verify bash -c "PYTHONPATH=src python scripts/generate_golden_vectors.py && python -m mypy src tests scripts"`
@@ -109,5 +112,26 @@ config = FixedPointConfig(act_width=16, act_frac=10, weight_width=16, weight_fra
   - `cocotb` + Verilator (`scripts/run_cocotb.py --sim verilator --all`): `ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)` — `ft_lfsr` (6/6 configs, 10,000+ vectors each), `ft_stoch_round` (6/6 configs including `SHIFT=0` and `SHIFT=19, LFSR_WIDTH=8`, 10,000+ vectors each), `ft_fx_mac` (5/5 configs, 1,000–10,000 vectors each)
   - `mypy src tests scripts`: `Success: no issues found in 43 source files`
   - `check_fixed_point_spec.py`, `check_lfsr_polynomial.py`, `check_docs.py` (15 docs), `check_licenses.py` (py=54, rtl=4): `PASS`
+
+## 7. Phase 2 (Part 2) RTL & Co-Simulation Verification
+
+- **Status:** `PASS` (`ft_dense_fwd`, `ft_relu`, `ft_relu_grad`)
+- **Docker image:** `fpgatrain-verify`
+- **Docker image digest:** `sha256:6010da8595871df443b6671b481bdd59e5d27a70e33822f73607d64b8998f595`
+- **Verilator version:** `Verilator 5.054 2026-11-01 rev v5.054`
+- **cocotb version:** `2.1.0`
+- **Python version:** `Python 3.12.12`
+- **Commands:**
+  - `docker run --rm -v "${PWD}:/work" -w /work fpgatrain-verify bash -c "make verify && PYTHONPATH=src python scripts/generate_golden_vectors.py && python -m mypy src tests scripts"`
+- **Test summary:**
+  - `ruff check .`: `All checks passed!`
+  - `Verilator lint`: `0 warnings/errors` (all 6 RTL modules)
+  - `pytest`: `27 passed` (including `tests/test_dense_p_equivalence.py` for `P=1,2,4`)
+  - `mypy src tests scripts`: `Success: no issues found in 44 source files`
+  - `cocotb`: `ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)`
+    - `ft_dense_fwd`: 5/5 configs (`P=1,2,4`, `IN_DIM=1/5/7/4`, `OUT_DIM=1/3/5/4`, `10,000+` outputs/config, `0` Python/RTL mismatches, `0` LFSR mismatches)
+    - `ft_relu`: 3/3 configs (`DATA_WIDTH=8,16,20`, `10,000` vectors/config, `0` mismatches)
+    - `ft_relu_grad`: 3/3 configs (`DATA_WIDTH=8,16,20`, `10,000` vectors/config, `0` mismatches)
+  - `check_fixed_point_spec.py`, `check_lfsr_polynomial.py`, `check_docs.py` (15 docs), `check_licenses.py` (py=58, rtl=7): `PASS`
 
 *(All RTL synthesis, LUT/FF/BRAM/DSP, timing, and board energy numbers remain `NOT MEASURED` / `PENDING` until Phases 3–6.)*

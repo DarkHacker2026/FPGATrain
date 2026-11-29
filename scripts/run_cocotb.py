@@ -248,10 +248,149 @@ def run_ft_fx_mac(sim: str) -> None:
         )
 
 
+def run_ft_relu(sim: str) -> None:
+    configs = [
+        {"DATA_WIDTH": 8, "FRAC_BITS": 4},
+        {"DATA_WIDTH": 16, "FRAC_BITS": 10},
+        {"DATA_WIDTH": 20, "FRAC_BITS": 12},
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_relu [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_relu",
+            sources=[ROOT / "rtl" / "ft_relu.v"],
+            test_module="test_ft_relu",
+            build_dir=ROOT / "sim_build" / f"ft_relu_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
+def run_ft_relu_grad(sim: str) -> None:
+    configs = [
+        {"DATA_WIDTH": 8, "FRAC_BITS": 4},
+        {"DATA_WIDTH": 16, "FRAC_BITS": 10},
+        {"DATA_WIDTH": 20, "FRAC_BITS": 12},
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_relu_grad [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_relu_grad",
+            sources=[ROOT / "rtl" / "ft_relu_grad.v"],
+            test_module="test_ft_relu_grad",
+            build_dir=ROOT / "sim_build" / f"ft_relu_grad_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
+def run_ft_dense_fwd(sim: str) -> None:
+    configs = [
+        {
+            "IN_DIM": 1,
+            "OUT_DIM": 1,
+            "P": 1,
+            "ACT_WIDTH": 16,
+            "ACT_FRAC": 10,
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "ACC_WIDTH": 38,
+            "ACC_FRAC": 20,
+            "USE_BIAS": 0,
+            "ROUND_MODE": 0,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_DIM": 5,
+            "OUT_DIM": 3,
+            "P": 2,
+            "ACT_WIDTH": 16,
+            "ACT_FRAC": 10,
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "ACC_WIDTH": 38,
+            "ACC_FRAC": 20,
+            "USE_BIAS": 1,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_DIM": 7,
+            "OUT_DIM": 5,
+            "P": 4,
+            "ACT_WIDTH": 16,
+            "ACT_FRAC": 10,
+            "WEIGHT_WIDTH": 16,
+            "WEIGHT_FRAC": 10,
+            "ACC_WIDTH": 38,
+            "ACC_FRAC": 20,
+            "USE_BIAS": 1,
+            "ROUND_MODE": 0,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_DIM": 5,
+            "OUT_DIM": 3,
+            "P": 1,
+            "ACT_WIDTH": 8,
+            "ACT_FRAC": 4,
+            "WEIGHT_WIDTH": 8,
+            "WEIGHT_FRAC": 4,
+            "ACC_WIDTH": 16,
+            "ACC_FRAC": 8,
+            "USE_BIAS": 1,
+            "ROUND_MODE": 2,
+            "SATURATE": 0,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "IN_DIM": 4,
+            "OUT_DIM": 4,
+            "P": 4,
+            "ACT_WIDTH": 8,
+            "ACT_FRAC": 4,
+            "WEIGHT_WIDTH": 8,
+            "WEIGHT_FRAC": 4,
+            "ACC_WIDTH": 16,
+            "ACC_FRAC": 8,
+            "USE_BIAS": 1,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_dense_fwd [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_dense_fwd",
+            sources=[ROOT / "rtl" / "ft_stoch_round.v", ROOT / "rtl" / "ft_dense_fwd.v"],
+            test_module="test_ft_dense_fwd",
+            build_dir=ROOT / "sim_build" / f"ft_dense_fwd_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run FPGATrain cocotb verification suites.")
     parser.add_argument("--sim", default=os.environ.get("SIM", "verilator"))
-    parser.add_argument("--module", choices=["ft_lfsr", "ft_stoch_round", "ft_fx_mac"])
+    parser.add_argument(
+        "--module",
+        choices=[
+            "ft_lfsr",
+            "ft_stoch_round",
+            "ft_fx_mac",
+            "ft_relu",
+            "ft_relu_grad",
+            "ft_dense_fwd",
+        ],
+    )
     parser.add_argument("--all", action="store_true")
     args = parser.parse_args(argv)
 
@@ -259,12 +398,21 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_lfsr(args.sim)
         run_ft_stoch_round(args.sim)
         run_ft_fx_mac(args.sim)
+        run_ft_relu(args.sim)
+        run_ft_relu_grad(args.sim)
+        run_ft_dense_fwd(args.sim)
     elif args.module == "ft_lfsr":
         run_ft_lfsr(args.sim)
     elif args.module == "ft_stoch_round":
         run_ft_stoch_round(args.sim)
     elif args.module == "ft_fx_mac":
         run_ft_fx_mac(args.sim)
+    elif args.module == "ft_relu":
+        run_ft_relu(args.sim)
+    elif args.module == "ft_relu_grad":
+        run_ft_relu_grad(args.sim)
+    elif args.module == "ft_dense_fwd":
+        run_ft_dense_fwd(args.sim)
 
     print("ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)", flush=True)
     return 0

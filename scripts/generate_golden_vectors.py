@@ -9,8 +9,8 @@ import random
 from pathlib import Path
 from typing import Any
 
-from fpgatrain.quant import LfsrPrng, requantize
-from fpgatrain.reference import mac_step
+from fpgatrain.quant import FixedPointConfig, LfsrPrng, requantize
+from fpgatrain.reference import dense_forward, mac_step, relu, relu_grad
 
 
 def gen_lfsr_vectors(width: int = 16, seed: int = 0xA5A5, count: int = 10000) -> dict[str, Any]:
@@ -120,6 +120,71 @@ def gen_mac_vectors(
     return vectors
 
 
+def gen_relu_vectors(width: int = 16, count: int = 10000) -> list[dict[str, Any]]:
+    rng = random.Random(20261129 + width * 101)
+    lo, hi = -(1 << (width - 1)), (1 << (width - 1)) - 1
+    xs = [rng.randint(lo, hi) for _ in range(count)]
+    ys = relu(xs)
+    return [{"in_data": x, "out_data": y} for x, y in zip(xs, ys, strict=True)]
+
+
+def gen_relu_grad_vectors(width: int = 16, count: int = 10000) -> list[dict[str, Any]]:
+    rng = random.Random(20261129 + width * 211)
+    lo, hi = -(1 << (width - 1)), (1 << (width - 1)) - 1
+    acts = [rng.randint(lo, hi) for _ in range(count)]
+    grads = [rng.randint(lo, hi) for _ in range(count)]
+    outs = relu_grad(grads, acts)
+    return [
+        {"forward_act": a, "grad_in": g, "grad_out": o}
+        for a, g, o in zip(acts, grads, outs, strict=True)
+    ]
+
+
+def gen_dense_fwd_vectors(
+    *,
+    in_dim: int = 5,
+    out_dim: int = 3,
+    count_passes: int = 500,
+) -> list[dict[str, Any]]:
+    cfg = FixedPointConfig(
+        act_width=16,
+        act_frac=10,
+        weight_width=16,
+        weight_frac=10,
+        grad_width=16,
+        grad_frac=12,
+        accum_width=38,
+        accum_frac=20,
+        optimizer_state_width=16,
+        optimizer_state_frac=12,
+        rounding="stochastic",
+        saturation=True,
+        stochastic_seed=0xA5A5,
+        stochastic_lfsr_width=16,
+    )
+    rng = random.Random(20261129 + in_dim * 17 + out_dim * 31)
+    prng = LfsrPrng(width=16, seed=0xA5A5)
+    lo, hi = -(1 << 13), (1 << 13) - 1
+    vectors: list[dict[str, Any]] = []
+    for _ in range(count_passes):
+        w = [[rng.randint(lo, hi) for _ in range(in_dim)] for _ in range(out_dim)]
+        b = [rng.randint(lo, hi) for _ in range(out_dim)]
+        x = [rng.randint(lo, hi) for _ in range(in_dim)]
+        before = prng.words_consumed
+        y, sat_cnt = dense_forward(x, w, b, cfg, prng=prng)
+        vectors.append(
+            {
+                "x": x,
+                "w": w,
+                "b": b,
+                "y": y,
+                "sat_count": sat_cnt,
+                "words_consumed": prng.words_consumed - before,
+            }
+        )
+    return vectors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate golden vectors for cocotb tests.")
     parser.add_argument("--out-dir", type=Path, default=Path("build/golden"))
@@ -133,6 +198,15 @@ def main() -> int:
     )
     (args.out_dir / "ft_fx_mac.json").write_text(
         json.dumps(gen_mac_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_relu.json").write_text(
+        json.dumps(gen_relu_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_relu_grad.json").write_text(
+        json.dumps(gen_relu_grad_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_dense_fwd.json").write_text(
+        json.dumps(gen_dense_fwd_vectors()), encoding="utf-8"
     )
     print(f"Golden vectors written to {args.out_dir}")
     return 0

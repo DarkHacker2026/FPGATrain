@@ -100,3 +100,7 @@ All significant architecture, numerical, API, licensing, verification, and tooli
 ### D-020: Explicit `ft_fx_mac` Saturation, Wraparound & Overflow Flags
 - **Decision:** Track `sat_this_add` per addition and `sat_acc_sticky` across accumulations (cleared on `clear_acc && in_valid && in_ready` and after `last && in_valid && in_ready`). Expose `overflow_o` (exact mathematical overflow outside `ACC_WIDTH`) and `saturated_o` (`SATURATE=1 && overflow_o`), alongside `sat_flag` (`sat_this_add || sat_acc_sticky`).
 - **Rationale:** Distinguishes wraparound overflow (`SATURATE=0`) from clamping (`SATURATE=1`) while keeping sticky accumulation telemetry exact.
+
+### D-021: `ft_dense_fwd` `busy` Locking, Read/Write Policy, and `P`-Lane Reduction Order
+- **Decision:** Assert `busy = 1` from acceptance of the first activation until acceptance of the final output beat; ignore `w_wr_en`, `w_rd_en`, and `b_wr_en` while `busy == 1`. Prohibit simultaneous `w_wr_en && w_rd_en` by protocol (`w_wr_en` takes precedence if asserted). Reduce `P` parallel lane products in strict ascending lane order `0 .. P-1` per tile `t`.
+- **Rationale:** Prevents host/controller weight corruption during forward passes and guarantees bit-exact equivalence across `P=1, 2, 4` and Python `dense_forward()` even under intermediate accumulator saturation.

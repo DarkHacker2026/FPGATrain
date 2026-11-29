@@ -218,3 +218,9 @@ Saturation always occurs **after** rounding so that rounding a value near `q_max
   - `optimizer_layer_0`, ..., `optimizer_layer_N`
   - `telemetry`
 - Each stream holds an independent `LFSR_WIDTH`-bit nonzero state and advances solely according to the strict LFSR consumption contract in Section 5.
+
+---
+
+## 9. `ft_dense_fwd` Tile/Lane Reduction & Forward RNG Contract
+- For any lane parallelism `P >= 1`, `ft_dense_fwd` processes each output neuron in tiles `t = 0 .. ceil(IN_DIM / P) - 1` and reduces lanes `0 -> 1 -> ... -> P - 1` in strict ascending input index order, matching `fpgatrain.reference.dense_forward` bit-for-bit even when intermediate accumulator saturation occurs.
+- Under the promoted v0.1 profile (`ACT_WIDTH=16, ACT_FRAC=10, WEIGHT_WIDTH=16, WEIGHT_FRAC=10, ACC_WIDTH=38, ACC_FRAC=20`), `ACT_FRAC + WEIGHT_FRAC == ACC_FRAC` (`SHIFT=0`), so the MAC datapath consumes `0` LFSR words; stochastic output requantization (`SHIFT=10`, `LFSR_WIDTH=16`) consumes `1` LFSR word per output neuron (`OUT_DIM` words per forward pass).

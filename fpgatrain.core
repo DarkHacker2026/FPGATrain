@@ -1,0 +1,142 @@
+CAPI=2:
+# SPDX-License-Identifier: CERN-OHL-P-2.0
+name: fpgatrain:lib:ft_cores:0.1.0
+description: Reusable, parameterized Verilog-2001 RTL cores for bit-exact fixed-point neural-network training and continual adaptation.
+
+filesets:
+  rtl:
+    files:
+      - rtl/ft_pkg.vh: { is_include_file: true }
+      - rtl/ft_fx_adder.v
+      - rtl/ft_fx_multiplier.v
+      - rtl/ft_saturation.v
+      - rtl/ft_fx_mac.v
+      - rtl/ft_lfsr.v
+      - rtl/ft_stoch_round.v
+      - rtl/ft_dense_fwd.v
+      - rtl/ft_relu.v
+      - rtl/ft_relu_grad.v
+      - rtl/ft_loss_grad.v
+      - rtl/ft_softmax_ce_grad.v
+      - rtl/ft_dense_bwd.v
+      - rtl/ft_sgd_update.v
+      - rtl/ft_momentum.v
+      - rtl/ft_precision_ctl.v
+      - rtl/ft_replay_buf.v
+      - rtl/ft_task_gate.v
+      - rtl/ft_train_ctrl.v
+      - rtl/ft_mlp_trainer.v
+    file_type: verilogSource
+
+  mnist_mlp_sim:
+    depend:
+      - fpgatrain:lib:ft_cores:0.1.0
+
+  arty_a7_uart:
+    depend:
+      - fpgatrain:lib:ft_cores:0.1.0
+    files:
+      - examples/arty_a7_uart/top.v: { file_type: verilogSource }
+      - examples/arty_a7_uart/constraints.xdc: { file_type: xdc }
+
+parameters:
+  ACT_WIDTH:
+    datatype: int
+    default: 8
+    paramtype: vlogparam
+    description: Signed activation width in bits
+  ACT_FRAC:
+    datatype: int
+    default: 4
+    paramtype: vlogparam
+    description: Activation fractional bits
+  WEIGHT_WIDTH:
+    datatype: int
+    default: 8
+    paramtype: vlogparam
+    description: Signed weight width in bits
+  WEIGHT_FRAC:
+    datatype: int
+    default: 4
+    paramtype: vlogparam
+    description: Weight fractional bits
+  GRAD_WIDTH:
+    datatype: int
+    default: 12
+    paramtype: vlogparam
+    description: Signed gradient width in bits
+  GRAD_FRAC:
+    datatype: int
+    default: 8
+    paramtype: vlogparam
+    description: Gradient fractional bits
+  ACC_WIDTH:
+    datatype: int
+    default: 20
+    paramtype: vlogparam
+    description: Signed accumulator width in bits
+  ACC_FRAC:
+    datatype: int
+    default: 8
+    paramtype: vlogparam
+    description: Accumulator fractional bits
+  ROUND_MODE:
+    datatype: int
+    default: 1
+    paramtype: vlogparam
+    description: "0=FT_ROUND_NEAREST (round-half-to-even), 1=FT_ROUND_STOCHASTIC, 2=FT_ROUND_TRUNCATE"
+  SATURATE:
+    datatype: int
+    default: 1
+    paramtype: vlogparam
+    description: "1=saturating clamp, 0=two's-complement wraparound"
+  PARALLEL_MACS:
+    datatype: int
+    default: 4
+    paramtype: vlogparam
+    description: Parallel MAC lanes P per dense layer
+
+targets:
+  default:
+    filesets:
+      - rtl
+
+  lint:
+    default_tool: verilator
+    filesets:
+      - rtl
+    toplevel: ft_mlp_trainer
+    tools:
+      verilator:
+        mode: lint-only
+        verilator_options:
+          - -Wall
+          - -Wno-DECLFILENAME
+
+  sim:
+    default_tool: verilator
+    filesets:
+      - rtl
+    toplevel: ft_mlp_trainer
+    parameters:
+      - ACT_WIDTH
+      - ACT_FRAC
+      - WEIGHT_WIDTH
+      - WEIGHT_FRAC
+      - GRAD_WIDTH
+      - GRAD_FRAC
+      - ACC_WIDTH
+      - ACC_FRAC
+      - ROUND_MODE
+      - SATURATE
+      - PARALLEL_MACS
+
+  arty_a7_uart:
+    default_tool: vivado
+    filesets:
+      - rtl
+      - arty_a7_uart
+    toplevel: ft_arty_a7_uart_top
+    tools:
+      vivado:
+        part: xc7a35ticsg324-1L

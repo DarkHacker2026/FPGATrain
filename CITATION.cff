@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+cff-version: 1.2.0
+message: "If you use FPGATrain in your research or project, please cite it as below."
+title: "FPGATrain: Bit-Exact Low-Precision On-Chip Neural Network Training and Continual Adaptation on FPGAs"
+type: software
+authors:
+  - family-names: "FPGATrain Contributors"
+    given-names: "The"
+version: 0.1.0
+date-released: "2026-11-28"
+repository-code: "https://github.com/<your-org>/fpgatrain"
+url: "https://github.com/<your-org>/fpgatrain"
+license:
+  - Apache-2.0
+  - CERN-OHL-P-2.0
+abstract: >-
+  FPGATrain is an open-source Python and Verilog toolkit for bit-exact,
+  parameterizable, low-precision on-chip neural-network training and
+  continual adaptation on FPGAs, featuring hardware-supported stochastic
+  rounding, configurable fixed-point policies, and FuseSoC integration.
+keywords:
+  - fpga
+  - neural-network-training
+  - fixed-point
+  - stochastic-rounding
+  - continual-learning
+  - verilog
+  - cocotb
+  - fusesoc

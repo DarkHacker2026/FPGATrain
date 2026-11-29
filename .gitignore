@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Python & Packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+*.whl
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.venv/
+venv/
+
+# Simulation & EDA artifacts
+sim_build/
+results.xml
+*.vcd
+*.fst
+*.ghw
+*.vvp
+*.log
+*.jou
+*.pb
+*.xpr
+*.bit
+*.dcp
+*.rpt
+obj_dir/
+fusesoc_libraries/
+.fusesoc/
+fusesoc.conf
+
+# Datasets & temporary benchmark caches
+data/
+MNIST/
+*.npz
+*.pt
+*.pth
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,31 @@
+FPGATrain Dual Licensing Summary
+================================
+
+FPGATrain is distributed under a dual-license structure:
+
+1. Software, Scripts, Documentation, Testbenches, and Host Runtime
+   License: Apache License, Version 2.0 (SPDX-License-Identifier: Apache-2.0)
+   Full text: LICENSES/LICENSE-Apache-2.0.txt
+   Applies to:
+   - src/
+   - model/
+   - scripts/
+   - tests/
+   - tb/
+   - docs/
+   - examples/ (Python, YAML, Markdown, and non-HDL assets)
+   - pyproject.toml, Makefile, tox.ini, .github/
+
+2. Hardware Description Files and Verilog RTL
+   License: CERN Open Hardware Licence Version 2 - Permissive
+            (SPDX-License-Identifier: CERN-OHL-P-2.0)
+   Full text: LICENSES/LICENSE-CERN-OHL-P-2.0.txt
+   Applies to:
+   - rtl/
+   - examples/**/*.v
+   - examples/**/*.xdc
+   - fpgatrain.core (hardware core manifest)
+
+Unless explicitly noted otherwise inside an individual file header, every
+source file carries an SPDX-License-Identifier tag specifying its applicable
+license.

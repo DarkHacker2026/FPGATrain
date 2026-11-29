@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fpgatrain"
+version = "0.1.0.dev0"
+description = "Bit-exact, parameterizable, low-precision on-chip neural-network training and continual adaptation on FPGAs."
+readme = "README.md"
+license = "Apache-2.0 AND CERN-OHL-P-2.0"
+requires-python = ">=3.10"
+authors = [
+    { name = "FPGATrain Contributors" },
+]
+keywords = [
+    "fpga",
+    "verilog",
+    "neural-network-training",
+    "fixed-point",
+    "stochastic-rounding",
+    "continual-learning",
+    "cocotb",
+    "fusesoc",
+]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6.0",
+    "mypy>=1.10",
+    "build>=1.2",
+    "pre-commit>=3.7",
+    "matplotlib>=3.8",
+    "cocotb>=1.9",
+]
+verify = [
+    "cocotb>=1.9",
+    "pytest>=8.0",
+    "fusesoc>=2.3",
+]
+vivado = [
+    "fusesoc>=2.3",
+    "edalize>=0.5",
+]
+board = [
+    "pyserial>=3.5",
+]
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+]
+
+[project.scripts]
+fpgatrain = "fpgatrain.cli.main:main"
+
+[project.urls]
+Homepage = "https://github.com/<your-org>/fpgatrain"
+Repository = "https://github.com/<your-org>/fpgatrain"
+Documentation = "https://github.com/<your-org>/fpgatrain/tree/main/docs"
+Issues = "https://github.com/<your-org>/fpgatrain/issues"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fpgatrain = ["rtl/templates/*.v"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true

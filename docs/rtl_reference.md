@@ -116,3 +116,17 @@ Parameterized signed fixed-point ReLU backward gradient gate with elastic 1-entr
 - **Ports:** `clk`, `rst`, `in_valid`, `in_ready`, `forward_act[DATA_WIDTH-1:0]`, `grad_in[DATA_WIDTH-1:0]`, `out_valid`, `out_ready`, `grad_out[DATA_WIDTH-1:0]`.
 - **Semantics:** `grad_out = ($signed(forward_act) > 0) ? grad_in : 0` (exact `0` maps to `0`).
 - **Latency / Throughput:** 1-cycle registered latency, `1 element/cycle` steady-state throughput.
+
+---
+
+## 8. `rtl/ft_loss_grad.v`
+Parameterized MSE loss accumulator and per-class gradient generator (`LOSS_ACC_POLICY = "requantize_each_term"`).
+
+- **Parameters:** `NUM_CLASSES=10`, `PRED_WIDTH=16`, `PRED_FRAC=10`, `TARGET_WIDTH=16`, `TARGET_FRAC=10`, `GRAD_WIDTH=16`, `GRAD_FRAC=12`, `LOSS_WIDTH=38`, `LOSS_FRAC=20`, `SCALE_2X=1` (`1` = true MSE `2*(pred-target)`, `0` = half-MSE `pred-target`), `ROUND_MODE=1`, `SATURATE=1`, `LFSR_WIDTH=16`.
+- **Lockstep Input Handshake:** A prediction/target pair is accepted iff `pred_valid && target_valid && pred_ready && target_ready` (if either stream stalls, both `pred_ready` and `target_ready` stall). `last_pred` marks the final class beat.
+- **Arithmetic & Ordering:**
+  1. Align `pred_data` and `target_data` to `ERR_FRAC = max(PRED_FRAC, TARGET_FRAC)` (`error = pred_aligned - target_aligned`).
+  2. **Loss path:** `sq = error * error` is requantized via `ft_stoch_round` (when `2*ERR_FRAC > LOSS_FRAC`) or left-shifted to `(LOSS_WIDTH, LOSS_FRAC)` and accumulated into `loss_acc` with `saturate_or_wrap`.
+  3. **Gradient path:** `raw_g = (SCALE_2X != 0) ? (error <<< 1) : error` is requantized via `ft_stoch_round` (when `ERR_FRAC > GRAD_FRAC`) or left-shifted/saturated to `(GRAD_WIDTH, GRAD_FRAC)`.
+  4. `grad_valid` asserts per class; `loss_valid` asserts only after `last_pred` has been accepted and the final class has been processed, holding `loss_data` stable until `loss_ready`. `sat_flag` is sticky across the entire sequence (reset after `loss_valid && loss_ready` or `rst`).
+- **RNG Policy:** Uses `ROUND_MODE` for every narrowing conversion (`ceil(SHIFT / LFSR_WIDTH)` LFSR words when `ROUND_MODE == 1`, `0` words for `NEAREST`/`TRUNCATE`).

@@ -208,6 +208,10 @@ Saturation always occurs **after** rounding so that rounding a value near `q_max
   - Positive class target: normalized `1.0` quantized with saturation to `(act_width, act_frac)`, i.e., `min(1 << act_frac, (1 << (act_width - 1)) - 1)`.
   - Negative class targets: `0`.
 - Loss and loss gradient are computed strictly in integer fixed-point arithmetic (`diff = pred - target` in activation format, aligned/scaled to gradient format).
+- **MSE vs. Half-MSE Convention (`SCALE_2X`):**
+  - **True MSE (`SCALE_2X = 1`):** `loss = sum_c (pred_c - target_c)^2`, `grad_c = 2 * (pred_c - target_c)`.
+  - **Half-MSE (`SCALE_2X = 0`, Phase 1 software convention):** `loss = 0.5 * sum_c (pred_c - target_c)^2` (with `mse_loss` reporting unhalved squared sum), `grad_c = pred_c - target_c` (factor of `2` absorbed into `lr_shift`).
+  - **Loss Accumulator Policy:** `LOSS_ACC_POLICY = "requantize_each_term"` — each `error^2` term is requantized to `(LOSS_WIDTH, LOSS_FRAC)` before saturating/wrapping accumulation, with sticky saturation reported on `loss_valid`.
 
 ### 8.2 Isolated Per-Operation RNG Streams
 - A single shared LFSR must **not** be used across operations because differing iteration counts or early zeros would couple unrelated layers.

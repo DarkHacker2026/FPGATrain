@@ -10,7 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from fpgatrain.quant import FixedPointConfig, LfsrPrng, requantize
-from fpgatrain.reference import dense_forward, mac_step, relu, relu_grad
+from fpgatrain.reference import (
+    dense_forward,
+    mac_step,
+    mse_loss_and_grad_from_targets,
+    relu,
+    relu_grad,
+)
 
 
 def gen_lfsr_vectors(width: int = 16, seed: int = 0xA5A5, count: int = 10000) -> dict[str, Any]:
@@ -185,6 +191,42 @@ def gen_dense_fwd_vectors(
     return vectors
 
 
+def gen_loss_grad_vectors(count_seqs: int = 1000) -> list[dict[str, Any]]:
+    rng = random.Random(20261129 + 10 * 19 + 16 * 7 + 1)
+    prng = LfsrPrng(width=16, seed=0xA5A5)
+    vectors: list[dict[str, Any]] = []
+    for _ in range(count_seqs):
+        preds = [rng.randint(-(1 << 14), (1 << 14) - 1) for _ in range(10)]
+        lbl = rng.randrange(10)
+        targs = [2048 if c == lbl else 0 for c in range(10)]
+        before = prng.words_consumed
+        grads, grad_sats, loss, loss_sat = mse_loss_and_grad_from_targets(
+            preds,
+            targs,
+            pred_frac=10,
+            target_frac=10,
+            grad_width=16,
+            grad_frac=12,
+            loss_width=38,
+            loss_frac=20,
+            rounding="stochastic",
+            saturation=True,
+            scale_2x=True,
+            prng=prng,
+        )
+        vectors.append(
+            {
+                "preds": preds,
+                "targets": targs,
+                "grads": grads,
+                "loss": loss,
+                "sat_flag": int(loss_sat or any(grad_sats)),
+                "words_consumed": prng.words_consumed - before,
+            }
+        )
+    return vectors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate golden vectors for cocotb tests.")
     parser.add_argument("--out-dir", type=Path, default=Path("build/golden"))
@@ -207,6 +249,9 @@ def main() -> int:
     )
     (args.out_dir / "ft_dense_fwd.json").write_text(
         json.dumps(gen_dense_fwd_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_loss_grad.json").write_text(
+        json.dumps(gen_loss_grad_vectors()), encoding="utf-8"
     )
     print(f"Golden vectors written to {args.out_dir}")
     return 0

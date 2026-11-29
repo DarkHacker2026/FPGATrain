@@ -134,4 +134,22 @@ config = FixedPointConfig(act_width=16, act_frac=10, weight_width=16, weight_fra
     - `ft_relu_grad`: 3/3 configs (`DATA_WIDTH=8,16,20`, `10,000` vectors/config, `0` mismatches)
   - `check_fixed_point_spec.py`, `check_lfsr_polynomial.py`, `check_docs.py` (15 docs), `check_licenses.py` (py=58, rtl=7): `PASS`
 
+## 8. Phase 2 (Part 3a) — `ft_loss_grad` Verification
+
+- **Status:** `PASS` (`ft_loss_grad`)
+- **Docker image:** `fpgatrain-verify`
+- **Docker image digest:** `sha256:6010da8595871df443b6671b481bdd59e5d27a70e33822f73607d64b8998f595`
+- **Verilator version:** `Verilator 5.054 2026-11-01 rev v5.054`
+- **cocotb version:** `2.1.0`
+- **Python version:** `Python 3.12.12`
+- **Commands:**
+  - `docker run --rm -v "${PWD}:/work" -w /work fpgatrain-verify bash -c "make verify && PYTHONPATH=src python scripts/generate_golden_vectors.py && python -m mypy src tests scripts"`
+- **Test summary:**
+  - `ruff check .`: `All checks passed!`
+  - `Verilator lint`: `0 warnings/errors` (all 7 RTL modules including `ft_loss_grad.v`)
+  - `pytest`: `27 passed in 5.21s`
+  - `mypy src tests scripts`: `Success: no issues found in 44 source files`
+  - `cocotb`: `ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)` — `ft_loss_grad` 5/5 configs (`SCALE_2X=0/1`, `ROUND_MODE=0/1/2`, `SATURATE=0/1`, `NUM_CLASSES=1/4/10`, `10,000+` class comparisons per config, lockstep pred/target stalls, `0` Python/RTL mismatches, `0` LFSR mismatches)
+  - `check_fixed_point_spec.py`, `check_lfsr_polynomial.py`, `check_docs.py` (15 docs), `check_licenses.py` (py=59, rtl=8): `PASS`
+
 *(All RTL synthesis, LUT/FF/BRAM/DSP, timing, and board energy numbers remain `NOT MEASURED` / `PENDING` until Phases 3–6.)*

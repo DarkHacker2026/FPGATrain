@@ -377,6 +377,97 @@ def run_ft_dense_fwd(sim: str) -> None:
         )
 
 
+def run_ft_loss_grad(sim: str) -> None:
+    configs = [
+        {
+            "NUM_CLASSES": 10,
+            "PRED_WIDTH": 16,
+            "PRED_FRAC": 10,
+            "TARGET_WIDTH": 16,
+            "TARGET_FRAC": 10,
+            "GRAD_WIDTH": 16,
+            "GRAD_FRAC": 12,
+            "LOSS_WIDTH": 38,
+            "LOSS_FRAC": 20,
+            "SCALE_2X": 1,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "NUM_CLASSES": 10,
+            "PRED_WIDTH": 16,
+            "PRED_FRAC": 10,
+            "TARGET_WIDTH": 16,
+            "TARGET_FRAC": 10,
+            "GRAD_WIDTH": 16,
+            "GRAD_FRAC": 12,
+            "LOSS_WIDTH": 38,
+            "LOSS_FRAC": 20,
+            "SCALE_2X": 0,
+            "ROUND_MODE": 0,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "NUM_CLASSES": 4,
+            "PRED_WIDTH": 12,
+            "PRED_FRAC": 8,
+            "TARGET_WIDTH": 12,
+            "TARGET_FRAC": 8,
+            "GRAD_WIDTH": 10,
+            "GRAD_FRAC": 4,
+            "LOSS_WIDTH": 16,
+            "LOSS_FRAC": 8,
+            "SCALE_2X": 1,
+            "ROUND_MODE": 1,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "NUM_CLASSES": 4,
+            "PRED_WIDTH": 12,
+            "PRED_FRAC": 8,
+            "TARGET_WIDTH": 12,
+            "TARGET_FRAC": 8,
+            "GRAD_WIDTH": 10,
+            "GRAD_FRAC": 4,
+            "LOSS_WIDTH": 16,
+            "LOSS_FRAC": 8,
+            "SCALE_2X": 0,
+            "ROUND_MODE": 2,
+            "SATURATE": 0,
+            "LFSR_WIDTH": 16,
+        },
+        {
+            "NUM_CLASSES": 1,
+            "PRED_WIDTH": 8,
+            "PRED_FRAC": 4,
+            "TARGET_WIDTH": 8,
+            "TARGET_FRAC": 4,
+            "GRAD_WIDTH": 8,
+            "GRAD_FRAC": 4,
+            "LOSS_WIDTH": 16,
+            "LOSS_FRAC": 8,
+            "SCALE_2X": 1,
+            "ROUND_MODE": 0,
+            "SATURATE": 1,
+            "LFSR_WIDTH": 16,
+        },
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_loss_grad [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_loss_grad",
+            sources=[ROOT / "rtl" / "ft_stoch_round.v", ROOT / "rtl" / "ft_loss_grad.v"],
+            test_module="test_ft_loss_grad",
+            build_dir=ROOT / "sim_build" / f"ft_loss_grad_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run FPGATrain cocotb verification suites.")
     parser.add_argument("--sim", default=os.environ.get("SIM", "verilator"))
@@ -389,6 +480,7 @@ def main(argv: list[str] | None = None) -> int:
             "ft_relu",
             "ft_relu_grad",
             "ft_dense_fwd",
+            "ft_loss_grad",
         ],
     )
     parser.add_argument("--all", action="store_true")
@@ -401,6 +493,7 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_relu(args.sim)
         run_ft_relu_grad(args.sim)
         run_ft_dense_fwd(args.sim)
+        run_ft_loss_grad(args.sim)
     elif args.module == "ft_lfsr":
         run_ft_lfsr(args.sim)
     elif args.module == "ft_stoch_round":
@@ -413,6 +506,8 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_relu_grad(args.sim)
     elif args.module == "ft_dense_fwd":
         run_ft_dense_fwd(args.sim)
+    elif args.module == "ft_loss_grad":
+        run_ft_loss_grad(args.sim)
 
     print("ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)", flush=True)
     return 0

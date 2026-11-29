@@ -104,3 +104,7 @@ All significant architecture, numerical, API, licensing, verification, and tooli
 ### D-021: `ft_dense_fwd` `busy` Locking, Read/Write Policy, and `P`-Lane Reduction Order
 - **Decision:** Assert `busy = 1` from acceptance of the first activation until acceptance of the final output beat; ignore `w_wr_en`, `w_rd_en`, and `b_wr_en` while `busy == 1`. Prohibit simultaneous `w_wr_en && w_rd_en` by protocol (`w_wr_en` takes precedence if asserted). Reduce `P` parallel lane products in strict ascending lane order `0 .. P-1` per tile `t`.
 - **Rationale:** Prevents host/controller weight corruption during forward passes and guarantees bit-exact equivalence across `P=1, 2, 4` and Python `dense_forward()` even under intermediate accumulator saturation.
+
+### D-022: `ft_loss_grad` MSE Gradient Convention (`SCALE_2X`), `LOSS_ACC_POLICY`, and Lockstep Handshake
+- **Decision:** Parameterize `SCALE_2X` (`1` = true MSE `2*(pred - target)`, `0` = Phase 1 half-MSE `pred - target`), adopt `LOSS_ACC_POLICY = "requantize_each_term"` into `(LOSS_WIDTH, LOSS_FRAC)` with sticky saturation, and require lockstep `pred_valid && target_valid && pred_ready && target_ready` acceptance. Every narrowing conversion uses the module's configured `ROUND_MODE`.
+- **Rationale:** Makes true MSE vs. half-MSE explicit across Python and RTL, keeps loss accumulation width parameterized, and prevents pred/target stream skew under independent backpressure.

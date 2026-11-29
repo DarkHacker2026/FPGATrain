@@ -3,10 +3,10 @@
 set -euo pipefail
 
 verilator --version
-for mod in ft_lfsr ft_stoch_round ft_fx_mac ft_relu ft_relu_grad ft_dense_fwd; do
+for mod in ft_lfsr ft_stoch_round ft_fx_mac ft_relu ft_relu_grad ft_dense_fwd ft_loss_grad; do
     echo "Linting rtl/${mod}.v..."
     extra=""
-    if [ "${mod}" = "ft_fx_mac" ] || [ "${mod}" = "ft_dense_fwd" ]; then
+    if [ "${mod}" = "ft_fx_mac" ] || [ "${mod}" = "ft_dense_fwd" ] || [ "${mod}" = "ft_loss_grad" ]; then
         extra="rtl/ft_stoch_round.v"
     fi
     verilator --lint-only -Wall -Wno-DECLFILENAME -Irtl --top-module "${mod}" "rtl/${mod}.v" ${extra}

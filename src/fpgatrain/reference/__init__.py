@@ -6,7 +6,9 @@ from fpgatrain.reference.backward import dense_backward
 from fpgatrain.reference.dense import dense_forward
 from fpgatrain.reference.loss import (
     mse_loss,
+    mse_loss_and_grad_from_targets,
     mse_loss_grad,
+    mse_loss_grad_from_targets,
     mse_target_positive,
     softmax_cross_entropy_grad,
 )
@@ -20,7 +22,9 @@ __all__ = [
     "dot_product",
     "mac_step",
     "mse_loss",
+    "mse_loss_and_grad_from_targets",
     "mse_loss_grad",
+    "mse_loss_grad_from_targets",
     "mse_target_positive",
     "relu",
     "relu_grad",

@@ -255,3 +255,9 @@ Saturation always occurs **after** rounding so that rounding a value near `q_max
 - **`ft_precision_ctl`:** Consumes `0` LFSR words (`sample_ready = ~rst`). `task_adapt` independently controls `precision_profile`, `replay_enable`, and `freeze_mask`, while LR adaptation independently updates `lr_shift` subject to `HYSTERESIS_COOLDOWN`. `error` is a 1-cycle pulse on `grad_abs_max == 16'hFFFF`; `policy_changed` is a 1-cycle pulse on an actual policy change (always `0` when `ADAPT_ENABLE=0`).
 - **`ft_replay_buf`:** Uses read-first collision semantics on simultaneous write and read. Internal `ft_lfsr` advances **only** on accepted random reads (`rd_req_valid && rd_req_ready && rd_rand == 1`), computing `rand_idx = (lfsr_word * count) >> LFSR_WIDTH` at `LFSR_WIDTH + ADDR_WIDTH` bits. Explicit reads, rejected reads, and writes consume `0` LFSR words.
 - **`ft_task_gate`:** Uses binary-encoded `task_id[1:0]` (`0..3`), signed `lr_offset` clamped to `[LR_SHIFT_MIN, LR_SHIFT_MAX]`, and a 1-cycle `policy_changed` pulse tied to `policy_valid` acceptance.
+
+---
+
+## 13. `ft_train_ctrl` Stage Order & Stage-Ordered LFSR Accounting
+- **13-Stage Schedule (per batch sample):** `CFG (independent) -> LOAD_X -> LOAD_Y -> FWD -> EMIT_PRED -> LOSS -> BWD -> WG -> MOM (if use_momentum) -> OPT -> REPLAY (loss_data, 0 LFSR words) -> POLICY -> DONE (after final sample)`.
+- **`ft_train_ctrl` LFSR Consumption:** Consumes `0` LFSR words for control decisions. Datapath/replay LFSR consumption follows strict stage order (`forward -> loss -> backward -> weight gradient -> momentum [2 words/element] -> optimizer [1 word/element] -> replay write [0 words]`).

@@ -14,6 +14,7 @@ from fpgatrain.reference import (
     PrecisionControllerRef,
     ReplayBufferRef,
     TaskGateRef,
+    TrainControllerRef,
     dense_backward_rtl,
     dense_forward,
     mac_step,
@@ -507,6 +508,46 @@ def gen_task_gate_vectors(count: int = 2000) -> list[dict[str, Any]]:
     return vectors
 
 
+def gen_train_ctrl_vectors(count_passes: int = 200) -> list[dict[str, Any]]:
+    ref = TrainControllerRef(num_layers=2, in_dim=4, hidden_dim=4, out_dim=3, batch_size=2)
+    rng = random.Random(20261129 + 2 * 17 + 4 * 7 + 2 * 31)
+    vectors: list[dict[str, Any]] = []
+    for p_idx in range(count_passes):
+        if p_idx % 10 == 0:
+            ref.configure(
+                freeze=(rng.random() < 0.2),
+                task_id=rng.randrange(4),
+                adapt_en=(rng.random() < 0.7),
+                replay_en=(rng.random() < 0.5),
+                use_momentum=(rng.random() < 0.5),
+            )
+        samples: list[dict[str, Any]] = [
+            {
+                "x": [rng.randint(0, 65535) for _ in range(4)],
+                "y": [rng.randint(0, 65535) for _ in range(3)],
+                "preds": [rng.randint(0, 65535) for _ in range(3)],
+                "loss_data": rng.randint(0, 65535),
+                "fwd_sat": rng.random() < 0.1,
+                "loss_sat": rng.random() < 0.05,
+                "bwd_sat": rng.random() < 0.1,
+                "wg_sat": rng.random() < 0.1,
+                "mom_sat": rng.random() < 0.1,
+                "opt_sat": rng.random() < 0.1,
+                "rep_wr_ready": rng.random() < 0.9,
+                "rep_full": rng.random() < 0.1,
+                "grad_abs_max": rng.randint(0, 4000),
+                "zero_update_count": rng.randint(0, 200),
+                "weight_change_count": rng.randint(0, 200),
+                "pc_policy_changed": rng.random() < 0.1,
+                "pc_error": rng.random() < 0.02,
+            }
+            for _ in range(2)
+        ]
+        res = ref.run_pass(samples)
+        vectors.append({"samples": samples, "result": res})
+    return vectors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate golden vectors for cocotb tests.")
     parser.add_argument("--out-dir", type=Path, default=Path("build/golden"))
@@ -553,6 +594,9 @@ def main() -> int:
     )
     (args.out_dir / "ft_task_gate.json").write_text(
         json.dumps(gen_task_gate_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_train_ctrl.json").write_text(
+        json.dumps(gen_train_ctrl_vectors()), encoding="utf-8"
     )
     print(f"Golden vectors written to {args.out_dir}")
     return 0

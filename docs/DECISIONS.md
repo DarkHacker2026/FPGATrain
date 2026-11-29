@@ -128,3 +128,7 @@ All significant architecture, numerical, API, licensing, verification, and tooli
 ### D-027: `ft_task_gate` Binary `task_id[1:0]` Encoding & Single-Acceptance `policy_changed`
 - **Decision:** Use binary `task_id[1:0]` (`0..3`) instead of one-hot `NUM_TASKS` bits, clamp `BASE_LR_SHIFT + $signed(lr_offset)` to `[LR_SHIFT_MIN, LR_SHIFT_MAX]`, and tie `policy_changed` to `policy_valid` clearing on `policy_valid && policy_ready`.
 - **Rationale:** Eliminates invalid one-hot encodings and ensures `policy_changed` never persists across multiple output acceptances.
+
+### D-028: `ft_train_ctrl` Pure-Scheduler Boundary, Independent `cfg_valid`/`start`, and Loss Replay
+- **Decision:** Keep `ft_train_ctrl` strictly arithmetic-free (zero datapath math, zero LFSR control words), separate `cfg_valid && cfg_ready` from `start`, process `BATCH_SIZE > 1` samples sequentially before asserting `done`, store scalar `loss_data` in `ft_replay_buf` (`0` LFSR words on write), and aggregate sticky `fwd_sat_flag`, `bwd_sat_flag` (`loss | bwd | wg`), `opt_sat_flag` (`mom | opt`), `replay_full_flag`, `policy_changed`, and `error` (cleared at next accepted `start`).
+- **Rationale:** Cleanly decouples scheduling/arbitration from verified datapath arithmetic and makes `ft_mlp_trainer` integration straightforward.

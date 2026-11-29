@@ -204,3 +204,13 @@ Continual-learning task policy gate with elastic 1-entry output (`cfg_valid`/`cf
 
 - **Parameters:** `NUM_LAYERS=2`, `NUM_TASKS=4`, `LR_SHIFT_WIDTH=4`, `BASE_LR_SHIFT=7`, `LR_SHIFT_MIN=4`, `LR_SHIFT_MAX=10`.
 - **Semantics:** Binary `task_id[1:0]` (`0`: freeze=0/replay=0; `1`: freeze=0/replay=1; `2,3`: freeze layer 0/replay=1); signed `lr_offset` added to `BASE_LR_SHIFT` and clamped to `[LR_SHIFT_MIN, LR_SHIFT_MAX]`; `policy_changed` asserts on `policy_valid` iff policy differs from prior committed policy and clears on acceptance.
+
+---
+
+## 16. `rtl/ft_train_ctrl.v`
+Deterministic 13-stage training pass scheduler (zero datapath arithmetic, `0` LFSR words consumed for control).
+
+- **Parameters:** `NUM_LAYERS=2`, `IN_DIM=4`, `HIDDEN_DIM=4`, `OUT_DIM=3`, `BATCH_SIZE=1`, `ACT_WIDTH=16`, `WEIGHT_WIDTH=16`, `LOSS_WIDTH=16`, `ADDR_WIDTH=6`, `REPLAY_DEPTH=16`, `SAMPLE_WIDTH=16`, `LFSR_WIDTH=16`, `SEED=32'h0000A5A5`.
+- **Configuration vs. Start:** `cfg_valid && cfg_ready` updates committed policy via `ft_task_gate` without starting a pass; `start` begins a pass when `!busy` (ignored while `busy == 1`) and clears all sticky status flags (`fwd_sat_flag`, `bwd_sat_flag`, `opt_sat_flag`, `replay_full_flag`, `policy_changed`, `error`).
+- **Batching & Replay:** Processes `BATCH_SIZE` samples sequentially (`done` pulses 1 cycle after final sample). Replay writes `loss_data` (`0` LFSR words; sets `replay_full_flag` if full or `!rep_wr_ready`).
+- **Weight Map & Memory Lock:** `TOTAL_WEIGHTS = OUT_DIM*IN_DIM` (`NUM_LAYERS==1`) or `HIDDEN_DIM*IN_DIM + OUT_DIM*HIDDEN_DIM` (`NUM_LAYERS>=2`). Host `w_wr_en`/`w_rd_en` are ignored while `busy == 1`; out-of-range or simultaneous `w_wr_en && w_rd_en` while `!busy` pulses `error` and performs neither op.

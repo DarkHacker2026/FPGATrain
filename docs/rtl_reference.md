@@ -180,3 +180,27 @@ Parameterized shift-based momentum state updater (**updates only `momentum_out`,
   2. `g_scaled = ft_pow2_scale(grad_in, LR_SHIFT)` into `(OPT_STATE_WIDTH + 1, OPT_STATE_FRAC)` (`SHIFT=5` -> `1` LFSR word).
   3. `momentum_out = saturate_or_wrap(v_decayed + g_scaled)` (`0` LFSR words). Total = `2` LFSR words per non-frozen update (`decay` first, `grad_scale` second).
 - **Freeze (`freeze == 1`):** `momentum_out = momentum_in`, `sat_flag = 0`, `0` LFSR words consumed.
+
+---
+
+## 13. `rtl/ft_precision_ctl.v`
+Deterministic adaptive-precision telemetry controller (`0` LFSR words consumed, `sample_ready = ~rst`).
+
+- **Parameters:** `NUM_LAYERS=2`, `ADAPT_ENABLE=1`, `BASE_LR_SHIFT=4'd7`, `LR_SHIFT_MIN=4'd4`, `LR_SHIFT_MAX=4'd10`, `BASE_ROUND_MODE=1`, `SAT_HIGH_THRESHOLD=64`, `ZERO_HIGH_THRESHOLD=512`, `LOSS_PATIENCE=3`, `HYSTERESIS_COOLDOWN=2`.
+- **Semantics:** `lr_shift` is unsigned negative-exponent magnitude (`larger = smaller LR`). `task_adapt` updates `precision_profile`, `replay_enable`, and `freeze_mask`; LR adaptation updates `lr_shift` independently when `cooldown_cnt == 0`. `error` pulses 1 cycle on `grad_abs_max == 16'hFFFF`; `policy_changed` pulses 1 cycle on real policy change (`0` when `ADAPT_ENABLE=0`).
+
+---
+
+## 14. `rtl/ft_replay_buf.v`
+Circular continual-learning replay buffer with explicit address read and deterministic `ft_lfsr` random sampling.
+
+- **Parameters:** `DEPTH=16`, `SAMPLE_WIDTH=16`, `ADDR_WIDTH=5` (`>= $clog2(DEPTH + 1)`), `SEED=32'h0000A5A5`, `LFSR_WIDTH=16`.
+- **Semantics:** Read-first collision on simultaneous write/read; full-buffer write overwrites oldest entry (`head_ptr` and `wr_ptr` advance, `count` stays `DEPTH`); `clear=1` resets `count=0`, `head_ptr=0`, `wr_ptr=0`, `empty=1`. `ft_lfsr` advances **only** on `rd_req_valid && rd_req_ready && rd_rand == 1` (`rand_idx = (lfsr_word * count) >> LFSR_WIDTH` at width `LFSR_WIDTH + ADDR_WIDTH`).
+
+---
+
+## 15. `rtl/ft_task_gate.v`
+Continual-learning task policy gate with elastic 1-entry output (`cfg_valid`/`cfg_ready` -> `policy_valid`/`policy_ready`).
+
+- **Parameters:** `NUM_LAYERS=2`, `NUM_TASKS=4`, `LR_SHIFT_WIDTH=4`, `BASE_LR_SHIFT=7`, `LR_SHIFT_MIN=4`, `LR_SHIFT_MAX=10`.
+- **Semantics:** Binary `task_id[1:0]` (`0`: freeze=0/replay=0; `1`: freeze=0/replay=1; `2,3`: freeze layer 0/replay=1); signed `lr_offset` added to `BASE_LR_SHIFT` and clamped to `[LR_SHIFT_MIN, LR_SHIFT_MAX]`; `policy_changed` asserts on `policy_valid` iff policy differs from prior committed policy and clears on acceptance.

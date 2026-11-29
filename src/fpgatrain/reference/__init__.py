@@ -3,6 +3,11 @@
 
 from fpgatrain.reference.activation import relu, relu_grad
 from fpgatrain.reference.backward import dense_backward, dense_backward_rtl
+from fpgatrain.reference.control import (
+    PrecisionControllerRef,
+    ReplayBufferRef,
+    TaskGateRef,
+)
 from fpgatrain.reference.dense import dense_forward
 from fpgatrain.reference.loss import (
     mse_loss,
@@ -24,6 +29,9 @@ from fpgatrain.reference.update import (
 )
 
 __all__ = [
+    "PrecisionControllerRef",
+    "ReplayBufferRef",
+    "TaskGateRef",
     "clip_gradient",
     "dense_backward",
     "dense_backward_rtl",

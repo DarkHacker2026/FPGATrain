@@ -11,6 +11,9 @@ from typing import Any
 
 from fpgatrain.quant import FixedPointConfig, LfsrPrng, requantize
 from fpgatrain.reference import (
+    PrecisionControllerRef,
+    ReplayBufferRef,
+    TaskGateRef,
     dense_backward_rtl,
     dense_forward,
     mac_step,
@@ -392,6 +395,118 @@ def gen_momentum_vectors(count: int = 2000) -> list[dict[str, Any]]:
     return vectors
 
 
+def gen_precision_ctl_vectors(count: int = 2000) -> list[dict[str, Any]]:
+    ref = PrecisionControllerRef()
+    rng = random.Random(20261129 + 2 * 13 + 1 + 2 * 7)
+    vectors: list[dict[str, Any]] = []
+    for i in range(count):
+        loss_v = rng.randint(0, 2000)
+        gmax = 0xFFFF if (i % 97 == 0) else rng.randint(0, 4000)
+        sat_c = rng.randint(0, 128)
+        zero_c = rng.randint(0, 1024)
+        wchg_c = rng.randint(0, 1024)
+        ta = i % 23 == 0
+        tid = rng.randrange(4)
+        res = ref.step(
+            loss_value=loss_v,
+            grad_abs_max=gmax,
+            saturation_count=sat_c,
+            zero_update_count=zero_c,
+            weight_change_count=wchg_c,
+            task_adapt=ta,
+            task_id=tid,
+        )
+        vectors.append(
+            {
+                "loss_value": loss_v,
+                "grad_abs_max": gmax,
+                "saturation_count": sat_c,
+                "zero_update_count": zero_c,
+                "weight_change_count": wchg_c,
+                "task_adapt": int(ta),
+                "task_id": tid,
+                "lr_shift": res[0],
+                "rounding_mode": res[1],
+                "freeze_mask": res[2],
+                "precision_profile": res[3],
+                "replay_enable": int(res[4]),
+                "policy_changed": int(res[5]),
+                "error": int(res[6]),
+            }
+        )
+    return vectors
+
+
+def gen_replay_buf_vectors(count: int = 2000) -> list[dict[str, Any]]:
+    ref = ReplayBufferRef(depth=16, sample_width=16, lfsr_width=16, seed=0xA5A5)
+    rng = random.Random(20261129 + 16 * 17 + 16 * 7 + 16)
+    vectors: list[dict[str, Any]] = []
+    for i in range(count):
+        do_clr = i % 500 == 499
+        do_wr = rng.random() < 0.6
+        do_rd = rng.random() < 0.6
+        rd_rand = rng.random() < 0.5
+        wr_d = rng.randint(0, 0xFFFF)
+        rd_a = rng.randrange(16)
+        rd_v, rd_d, cnt, full, empty = ref.step(
+            wr_valid=do_wr and not do_clr,
+            wr_data=wr_d,
+            rd_req_valid=do_rd and not do_clr,
+            rd_addr=rd_a,
+            rd_rand=rd_rand,
+            clear=do_clr,
+        )
+        vectors.append(
+            {
+                "clear": int(do_clr),
+                "wr_valid": int(do_wr),
+                "wr_data": wr_d,
+                "rd_req_valid": int(do_rd),
+                "rd_addr": rd_a,
+                "rd_rand": int(rd_rand),
+                "rd_valid": int(rd_v),
+                "rd_data": rd_d,
+                "count": cnt,
+                "full": int(full),
+                "empty": int(empty),
+            }
+        )
+    return vectors
+
+
+def gen_task_gate_vectors(count: int = 2000) -> list[dict[str, Any]]:
+    ref = TaskGateRef(num_layers=2, base_lr_shift=7, lr_shift_min=4, lr_shift_max=10)
+    rng = random.Random(20261129 + 2 * 29 + 4 * 7)
+    vectors: list[dict[str, Any]] = []
+    for _ in range(count):
+        tid = rng.randrange(4)
+        adapt = rng.random() < 0.8
+        off = rng.randint(-8, 7)
+        fmask = rng.randrange(4)
+        rep = rng.random() < 0.5
+        res = ref.step(
+            task_id=tid,
+            adapt_en=adapt,
+            lr_offset=off,
+            freeze_mask_in=fmask,
+            replay_en_in=rep,
+        )
+        vectors.append(
+            {
+                "task_id": tid,
+                "adapt_en": int(adapt),
+                "lr_offset": off,
+                "freeze_mask_in": fmask,
+                "replay_en_in": int(rep),
+                "freeze_mask": res[0],
+                "lr_shift": res[1],
+                "replay_enable": int(res[2]),
+                "policy_changed": int(res[3]),
+            }
+        )
+    return vectors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate golden vectors for cocotb tests.")
     parser.add_argument("--out-dir", type=Path, default=Path("build/golden"))
@@ -429,6 +544,15 @@ def main() -> int:
     )
     (args.out_dir / "ft_momentum.json").write_text(
         json.dumps(gen_momentum_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_precision_ctl.json").write_text(
+        json.dumps(gen_precision_ctl_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_replay_buf.json").write_text(
+        json.dumps(gen_replay_buf_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_task_gate.json").write_text(
+        json.dumps(gen_task_gate_vectors()), encoding="utf-8"
     )
     print(f"Golden vectors written to {args.out_dir}")
     return 0

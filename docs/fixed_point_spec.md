@@ -247,3 +247,11 @@ Saturation always occurs **after** rounding so that rounding a value near `q_max
   3. `momentum_out = saturate_or_wrap(v_decayed + g_scaled)` (`0` LFSR words). Total = **2 LFSR words** per non-frozen update (`decay` word first, `grad_scale` word second).
 - **Momentum-Aware Weight Update (`ft_sgd_update`, `USE_MOMENTUM=1`):** `w_step = ft_pow2_scale(momentum_in, 0)`, `weight_out = saturate_or_wrap(weight_in - w_step)` (`SHIFT=4` -> **1 LFSR word** per non-frozen update).
 - **Freeze (`freeze == 1`):** Output passes `weight_in` / `momentum_in` unchanged, `sat_flag = 0`, and **0 LFSR words** are consumed.
+
+---
+
+## 12. Control & Continual-Learning Primitives (`ft_precision_ctl`, `ft_replay_buf`, `ft_task_gate`)
+- **`lr_shift` Magnitude Semantics:** `lr_shift` represents the unsigned negative-exponent magnitude (`7` $\to 2^{-7}$, `10` $\to 2^{-10}$, `4` $\to 2^{-4}$): larger `lr_shift` magnitude means smaller learning rate, smaller `lr_shift` magnitude means larger learning rate.
+- **`ft_precision_ctl`:** Consumes `0` LFSR words (`sample_ready = ~rst`). `task_adapt` independently controls `precision_profile`, `replay_enable`, and `freeze_mask`, while LR adaptation independently updates `lr_shift` subject to `HYSTERESIS_COOLDOWN`. `error` is a 1-cycle pulse on `grad_abs_max == 16'hFFFF`; `policy_changed` is a 1-cycle pulse on an actual policy change (always `0` when `ADAPT_ENABLE=0`).
+- **`ft_replay_buf`:** Uses read-first collision semantics on simultaneous write and read. Internal `ft_lfsr` advances **only** on accepted random reads (`rd_req_valid && rd_req_ready && rd_rand == 1`), computing `rand_idx = (lfsr_word * count) >> LFSR_WIDTH` at `LFSR_WIDTH + ADDR_WIDTH` bits. Explicit reads, rejected reads, and writes consume `0` LFSR words.
+- **`ft_task_gate`:** Uses binary-encoded `task_id[1:0]` (`0..3`), signed `lr_offset` clamped to `[LR_SHIFT_MIN, LR_SHIFT_MAX]`, and a 1-cycle `policy_changed` pulse tied to `policy_valid` acceptance.

@@ -116,3 +116,15 @@ All significant architecture, numerical, API, licensing, verification, and tooli
 ### D-024: Shared `ft_pow2_scale` Primitive & Decoupled `ft_momentum` / `ft_sgd_update`
 - **Decision:** Introduce `ft_pow2_scale` (`q_out = round(q_in * 2^(SCALE_SHIFT - IN_FRAC + OUT_FRAC))`) as the shared power-of-two scaling primitive instead of misusing `ft_stoch_round` directly for fractional-preserving decay/LR scaling. Keep `ft_momentum` (velocity-only state update: `v_decayed` then `g_scaled`, 2 LFSR words) separate from `ft_sgd_update` (supports both `USE_MOMENTUM=0` plain SGD and `USE_MOMENTUM=1` momentum-aware weight update, 1 LFSR word each), with `freeze=1` bypassing scaling and consuming `0` LFSR words.
 - **Rationale:** Preserves exact fractional formats during momentum decay and learning-rate scaling, avoids duplicate rounding/clipping logic, and keeps every narrowing conversion under the module's configured `ROUND_MODE`.
+
+### D-025: `ft_precision_ctl` Unsigned LR-Magnitude Semantics & Independent `task_adapt` Priority
+- **Decision:** Represent `lr_shift` as unsigned negative-exponent magnitude (`4..10`, larger = smaller LR) so `[3:0]` covers `[-10..-4]` cleanly. Keep `task_adapt` (`precision_profile`, `replay_enable`, `freeze_mask`) independent of LR adaptation (`lr_shift` with `HYSTERESIS_COOLDOWN`), with `sample_ready = ~rst` and 1-cycle `error` / `policy_changed` pulses.
+- **Rationale:** Avoids 4-bit signed overflow for `-9`/`-10` and prevents `task_adapt` from silently suppressing or bypassing LR hysteresis.
+
+### D-026: `ft_replay_buf` Read-First Collision & Accepted-Random-Read LFSR Policy
+- **Decision:** Enforce read-first collision semantics on simultaneous write/read, size `ADDR_WIDTH >= $clog2(DEPTH + 1)` (`5` for `DEPTH=16`) so `count` holds `0..DEPTH`, and advance internal `ft_lfsr` exclusively on `rd_req_valid && rd_req_ready && rd_rand == 1` using `(lfsr_word * count) >> LFSR_WIDTH` at `LFSR_WIDTH + ADDR_WIDTH` bits.
+- **Rationale:** Guarantees deterministic circular-buffer sampling without division or write-before-read hazards.
+
+### D-027: `ft_task_gate` Binary `task_id[1:0]` Encoding & Single-Acceptance `policy_changed`
+- **Decision:** Use binary `task_id[1:0]` (`0..3`) instead of one-hot `NUM_TASKS` bits, clamp `BASE_LR_SHIFT + $signed(lr_offset)` to `[LR_SHIFT_MIN, LR_SHIFT_MAX]`, and tie `policy_changed` to `policy_valid` clearing on `policy_valid && policy_ready`.
+- **Rationale:** Eliminates invalid one-hot encodings and ensures `policy_changed` never persists across multiple output acceptances.

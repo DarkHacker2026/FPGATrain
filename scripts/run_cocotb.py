@@ -789,6 +789,63 @@ def run_ft_momentum(sim: str) -> None:
         )
 
 
+def run_ft_precision_ctl(sim: str) -> None:
+    configs = [
+        {"NUM_LAYERS": 2, "ADAPT_ENABLE": 1, "HYSTERESIS_COOLDOWN": 2},
+        {"NUM_LAYERS": 2, "ADAPT_ENABLE": 0, "HYSTERESIS_COOLDOWN": 2},
+        {"NUM_LAYERS": 4, "ADAPT_ENABLE": 1, "HYSTERESIS_COOLDOWN": 0, "LOSS_PATIENCE": 2},
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_precision_ctl [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_precision_ctl",
+            sources=[ROOT / "rtl" / "ft_precision_ctl.v"],
+            test_module="test_ft_precision_ctl",
+            build_dir=ROOT / "sim_build" / f"ft_precision_ctl_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
+def run_ft_replay_buf(sim: str) -> None:
+    configs = [
+        {"DEPTH": 16, "SAMPLE_WIDTH": 16, "ADDR_WIDTH": 5, "SEED": 0xA5A5, "LFSR_WIDTH": 16},
+        {"DEPTH": 8, "SAMPLE_WIDTH": 12, "ADDR_WIDTH": 4, "SEED": 0x5A, "LFSR_WIDTH": 8},
+        {"DEPTH": 12, "SAMPLE_WIDTH": 20, "ADDR_WIDTH": 4, "SEED": 0x123456, "LFSR_WIDTH": 24},
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_replay_buf [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_replay_buf",
+            sources=[ROOT / "rtl" / "ft_lfsr.v", ROOT / "rtl" / "ft_replay_buf.v"],
+            test_module="test_ft_replay_buf",
+            build_dir=ROOT / "sim_build" / f"ft_replay_buf_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
+def run_ft_task_gate(sim: str) -> None:
+    configs = [
+        {"NUM_LAYERS": 2, "NUM_TASKS": 4, "LR_SHIFT_WIDTH": 4},
+        {"NUM_LAYERS": 4, "NUM_TASKS": 4, "LR_SHIFT_WIDTH": 4},
+        {"NUM_LAYERS": 3, "NUM_TASKS": 4, "LR_SHIFT_WIDTH": 5},
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_task_gate [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_task_gate",
+            sources=[ROOT / "rtl" / "ft_task_gate.v"],
+            test_module="test_ft_task_gate",
+            build_dir=ROOT / "sim_build" / f"ft_task_gate_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run FPGATrain cocotb verification suites.")
     parser.add_argument("--sim", default=os.environ.get("SIM", "verilator"))
@@ -806,6 +863,9 @@ def main(argv: list[str] | None = None) -> int:
             "ft_pow2_scale",
             "ft_sgd_update",
             "ft_momentum",
+            "ft_precision_ctl",
+            "ft_replay_buf",
+            "ft_task_gate",
         ],
     )
     parser.add_argument("--all", action="store_true")
@@ -823,6 +883,9 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_pow2_scale(args.sim)
         run_ft_sgd_update(args.sim)
         run_ft_momentum(args.sim)
+        run_ft_precision_ctl(args.sim)
+        run_ft_replay_buf(args.sim)
+        run_ft_task_gate(args.sim)
     elif args.module == "ft_lfsr":
         run_ft_lfsr(args.sim)
     elif args.module == "ft_stoch_round":
@@ -845,6 +908,12 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_sgd_update(args.sim)
     elif args.module == "ft_momentum":
         run_ft_momentum(args.sim)
+    elif args.module == "ft_precision_ctl":
+        run_ft_precision_ctl(args.sim)
+    elif args.module == "ft_replay_buf":
+        run_ft_replay_buf(args.sim)
+    elif args.module == "ft_task_gate":
+        run_ft_task_gate(args.sim)
 
     print("ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)", flush=True)
     return 0

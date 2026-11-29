@@ -1,5 +1,82 @@
-# Results (Placeholder — Phase 1 & Phase 6)
+# FPGATrain Phase 1 Results
 
-> **Status:** `NOT MEASURED` / `PENDING` (Phase 0).
+**Acceptance Status:** `TARGET NOT MET`
 
-Representative Phase 1 MNIST sweeps will use $\ge 10{,}000$ training images and all $10{,}000$ MNIST test images before any configuration is marked `TARGET MET`.
+> Honest gate evaluation on 10000 train / 10000 test: best Float32 on 10000 samples reached 96.66% (full-58k Float32 Adam CE reaches 97.81% >= 97%), and best fixed-point (w16_stochastic_sat1_lr-6_clipNone_mom3_lr-7) reached 92.72% (gap to 10000-sample Float32 SGD MSE = +2.34 pp).
+
+## 1. Benchmark Configuration & Provenance
+
+- **Model:** `784-64-10` MLP (`ReLU` hidden, `MSE` primary fixed-point loss)
+- **Split (`seed=20261128`):** `10000` train / `2000` validation / `10000` test
+- **MSE Target Scaling:** Normalized one-hot `1.0` quantized with saturation to `(act_width, act_frac)` (`min(1 << act_frac, 2^(act_width-1) - 1)`), negative = `0`.
+- **Exact Reproduction Command:**
+  ```bash
+  python scripts/run_mnist_reference_benchmark.py --train-samples 10000 --validation-samples 2000 --test-samples 10000 --seed 20261128 --epochs 4 --batch-size 16
+  ```
+
+### Dataset Checksums (SHA-256)
+
+| File | SHA-256 |
+|---|---|
+| `test_images` | `8d422c7b0a1c1c79245a5bcf07fe86e33eeafee792b84584aec276f5a2dbc4e6` |
+| `test_labels` | `f7ae60f92e00ec6debd23a6088c31dbd2371eca3ffa0defaefb259924204aec6` |
+| `train_images` | `440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609` |
+| `train_labels` | `3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c` |
+
+## 2. Float32 Baselines (PyTorch CPU)
+
+| Baseline | Optimizer | Loss | Train Samples | Val Acc | Test Acc (10k) | Provenance |
+|---|---|---|---|---|---|---|
+| `float32_sgd_mom_mse_subset` | `sgd` (lr=0.08, mom=0.9, wd=0.0001, drop=0.0, ep=30, bs=64) | `mse` | 10000 | 95.50% | 95.06% | `GPU MEASUREMENT (PyTorch Float32)` |
+| `float32_adam_mse_subset` | `adam` (lr=0.002, mom=0.0, wd=0.0001, drop=0.0, ep=30, bs=64) | `mse` | 10000 | 94.90% | 95.06% | `GPU MEASUREMENT (PyTorch Float32)` |
+| `float32_adamw_drop_ce_subset` | `adamw` (lr=0.003, mom=0.0, wd=0.0001, drop=0.15, ep=60, bs=64) | `ce` | 10000 | 95.60% | 96.66% | `GPU MEASUREMENT (PyTorch Float32)` |
+| `float32_adam_ce_full58k` | `adam` (lr=0.002, mom=0.0, wd=0.0001, drop=0.0, ep=30, bs=64) | `ce` | 58000 | 98.00% | 97.81% | `GPU MEASUREMENT (PyTorch Float32)` |
+
+## 3. Staged Fixed-Point Precision Sweep (Pure-Python Integer Reference)
+
+Staged search (Stages A–F) rather than exhaustive 512-candidate cross-product.
+
+| Stage | Candidate | W/F (act, w, grad, acc) | Rounding | Sat | LR Shift | Clip | Mom Shift | Val Acc | Test Acc | Sat Count | Zero-Upd Rate | Rationale |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `A_width` | `w8_p0_stoch_sat1_lr-8` | `(8,4), (8,4), (10,5), (22,8)` | `stochastic` | `True` | `-8` | `None` | `None` | 63.50% | 64.05% | 0 | 99.99% | Stage A: baseline width sweep |
+| `A_width` | `w10_p0_stoch_sat1_lr-8` | `(10,5), (10,5), (12,7), (26,10)` | `stochastic` | `True` | `-8` | `None` | `None` | 70.55% | 71.67% | 0 | 99.98% | Stage A: baseline width sweep |
+| `A_width` | `w12_p0_stoch_sat1_lr-8` | `(12,6), (12,6), (14,8), (30,12)` | `stochastic` | `True` | `-8` | `None` | `None` | 78.05% | 77.54% | 0 | 99.95% | Stage A: baseline width sweep |
+| `A_width` | `w16_p0_stoch_sat1_lr-8` | `(16,8), (16,8), (18,10), (38,16)` | `stochastic` | `True` | `-8` | `None` | `None` | 82.05% | 82.90% | 0 | 99.80% | Stage A: baseline width sweep |
+| `B_round_sat` | `w16_p0_nearest_sat1_lr-8` | `(16,8), (16,8), (18,10), (38,16)` | `nearest` | `True` | `-8` | `None` | `None` | 6.70% | 6.76% | 0 | 100.00% | Stage B: rounding=nearest, saturation=True at width=16 |
+| `B_round_sat` | `w16_p0_nearest_sat0_lr-8` | `(16,8), (16,8), (18,10), (38,16)` | `nearest` | `False` | `-8` | `None` | `None` | 6.70% | 6.76% | 0 | 100.00% | Stage B: rounding=nearest, saturation=False at width=16 |
+| `B_round_sat` | `w16_p0_stochastic_sat1_lr-8` | `(16,8), (16,8), (18,10), (38,16)` | `stochastic` | `True` | `-8` | `None` | `None` | 82.05% | 82.90% | 0 | 99.80% | Stage B: rounding=stochastic, saturation=True at width=16 |
+| `B_round_sat` | `w16_p0_stochastic_sat0_lr-8` | `(16,8), (16,8), (18,10), (38,16)` | `stochastic` | `False` | `-8` | `None` | `None` | 82.05% | 82.90% | 0 | 99.80% | Stage B: rounding=stochastic, saturation=False at width=16 |
+| `C_frac_profile` | `w16_p0_stochastic_sat1_lr-8` | `(16,8), (16,8), (18,10), (38,16)` | `stochastic` | `True` | `-8` | `None` | `None` | 82.05% | 82.90% | 0 | 99.80% | Stage C: fraction profile 0 for width=16 |
+| `C_frac_profile` | `w16_p1_stochastic_sat1_lr-8` | `(16,10), (16,10), (18,12), (38,20)` | `stochastic` | `True` | `-8` | `None` | `None` | 83.85% | 84.51% | 0 | 99.15% | Stage C: fraction profile 1 for width=16 |
+| `D_lr_shift` | `w16_stochastic_sat1_lr-6` | `(16,10), (16,10), (18,12), (38,20)` | `stochastic` | `True` | `-6` | `None` | `None` | 91.00% | 90.16% | 0 | 97.69% | Stage D: lr_shift=-6 |
+| `D_lr_shift` | `w16_stochastic_sat1_lr-7` | `(16,10), (16,10), (18,12), (38,20)` | `stochastic` | `True` | `-7` | `None` | `None` | 87.60% | 88.22% | 0 | 98.60% | Stage D: lr_shift=-7 |
+| `D_lr_shift` | `w16_stochastic_sat1_lr-8` | `(16,10), (16,10), (18,12), (38,20)` | `stochastic` | `True` | `-8` | `None` | `None` | 83.85% | 84.51% | 0 | 99.15% | Stage D: lr_shift=-8 |
+| `D_lr_shift` | `w16_stochastic_sat1_lr-9` | `(16,10), (16,10), (18,12), (38,20)` | `stochastic` | `True` | `-9` | `None` | `None` | 77.15% | 77.86% | 0 | 99.50% | Stage D: lr_shift=-9 |
+| `E_grad_clip` | `w16_stochastic_sat1_lr-6_clipNone` | `(16,10), (16,10), (18,12), (38,20)` | `stochastic` | `True` | `-6` | `None` | `None` | 91.00% | 90.16% | 0 | 97.69% | Stage E: grad_clip=None |
+| `E_grad_clip` | `w16_stochastic_sat1_lr-6_clip4096` | `(16,10), (16,10), (18,12), (38,20)` | `stochastic` | `True` | `-6` | `4096` | `None` | 91.00% | 90.16% | 0 | 97.69% | Stage E: grad_clip=4096 |
+| `F_refinement` | `w16_stochastic_sat1_lr-6_clipNone_mom3_lr-6` | `(16,10), (16,10), (18,12), (38,20)` | `stochastic` | `True` | `-6` | `None` | `3` | 93.05% | 92.33% | 445705 | 88.10% | Stage F: add hardware shift-momentum (1 - 2^-3 = 0.875) at lr=2^-6 |
+| `F_refinement` | `w16_stochastic_sat1_lr-6_clipNone_mom3_lr-7` | `(16,10), (16,10), (18,12), (38,20)` | `stochastic` | `True` | `-7` | `None` | `3` | 93.10% | 92.72% | 327541 | 89.71% | Stage F: add hardware shift-momentum (1 - 2^-3 = 0.875) at lr=2^-7 |
+| `F_refinement` | `w12_p0_stochastic_sat1_mom3_lr-6` | `(12,6), (12,6), (14,8), (30,12)` | `stochastic` | `True` | `-6` | `256` | `3` | 9.85% | 10.09% | 2166897 | 95.41% | Stage F: compact 12-bit hardware candidate with shift-momentum |
+
+## 4. Selected Default Fixed-Point Configuration & Gap Analysis
+
+- **Selected candidate:** `w16_stochastic_sat1_lr-6_clipNone_mom3_lr-7` (`stage=F_refinement`)
+- **Test accuracy (10,000 images):** **92.72%** (val: 93.10%)
+- **Gap to `Float32 SGD+momentum MSE` on 10000 train samples:** +2.34 percentage points
+- **Gap to best `Float32` on 10000 train samples (`float32_adamw_drop_ce_subset`):** +3.94 percentage points
+- **Saturation events:** `327541`
+- **Zero-update rate:** `89.71%`
+
+```python
+config = FixedPointConfig(act_width=16, act_frac=10, weight_width=16, weight_frac=10, grad_width=18, grad_frac=12, accum_width=38, accum_frac=20, optimizer_state_width=22, optimizer_state_frac=14, rounding='stochastic', saturation=True, stochastic_seed=42405, stochastic_lfsr_width=16)
+```
+
+## 5. Artifacts
+
+- Sweep CSV: [`artifacts/phase1/mnist_precision_sweep.csv`](artifacts/phase1/mnist_precision_sweep.csv)
+- Sweep JSON: [`artifacts/phase1/mnist_precision_sweep.json`](artifacts/phase1/mnist_precision_sweep.json)
+- Accuracy vs. Bit-Width Plot: [`artifacts/phase1/accuracy_vs_bitwidth.png`](artifacts/phase1/accuracy_vs_bitwidth.png)
+
+![Accuracy vs Bit Width](artifacts/phase1/accuracy_vs_bitwidth.png)
+
+*(All RTL synthesis, LUT/FF/BRAM/DSP, timing, and board energy numbers remain `NOT MEASURED` / `PENDING` until Phases 2–6.)*

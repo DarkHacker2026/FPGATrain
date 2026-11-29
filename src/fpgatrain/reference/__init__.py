@@ -1,2 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Canonical bit-exact RTL reference operators (implemented in Phase 1-2)."""
+"""Canonical integer reference operators mirroring RTL modules."""
+
+from fpgatrain.reference.activation import relu, relu_grad
+from fpgatrain.reference.backward import dense_backward
+from fpgatrain.reference.dense import dense_forward
+from fpgatrain.reference.loss import (
+    mse_loss,
+    mse_loss_grad,
+    mse_target_positive,
+    softmax_cross_entropy_grad,
+)
+from fpgatrain.reference.mac import dot_product, mac_step
+from fpgatrain.reference.update import clip_gradient, sgd_momentum_update, sgd_update
+
+__all__ = [
+    "clip_gradient",
+    "dense_backward",
+    "dense_forward",
+    "dot_product",
+    "mac_step",
+    "mse_loss",
+    "mse_loss_grad",
+    "mse_target_positive",
+    "relu",
+    "relu_grad",
+    "sgd_momentum_update",
+    "sgd_update",
+    "softmax_cross_entropy_grad",
+]

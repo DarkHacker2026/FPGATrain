@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""FPGATrain CLI entry point (Phase 0 skeleton)."""
+"""FPGATrain CLI entry point."""
 
 from __future__ import annotations
 
 import typer
 
 from fpgatrain._version import __version__
+from fpgatrain.cli.train import run_train_command
 
 app = typer.Typer(
     name="fpgatrain",
@@ -25,10 +26,7 @@ def version() -> None:
     typer.echo(f"fpgatrain {__version__}")
 
 
-@app.command()
-def status() -> None:
-    """Print the current toolkit implementation phase."""
-    typer.echo(f"fpgatrain {__version__} (Phase 0 foundation)")
+app.command(name="train")(run_train_command)
 
 
 def main() -> None:

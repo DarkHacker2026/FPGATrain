@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 0 packaging, CLI, and FuseSoC manifest smoke tests."""
+"""Packaging, CLI, FuseSoC manifest, and root-model re-export tests."""
 
 from __future__ import annotations
 
@@ -10,6 +10,14 @@ from pathlib import Path
 import yaml
 
 import fpgatrain
+import model
+import model.fixed_point
+import model.layers
+import model.losses
+import model.optimizers
+import model.precision_search
+import model.stochastic_rounding
+import model.training
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,3 +55,23 @@ def test_fusesoc_core_manifest_valid() -> None:
     assert "rtl" in data["filesets"]
     assert "sim" in data["targets"]
     assert "arty_a7_uart" in data["targets"]
+
+
+def test_package_reexports_match_canonical_api() -> None:
+    assert model.FixedPointConfig is fpgatrain.FixedPointConfig
+    assert model.MLP is fpgatrain.MLP
+    assert model.Linear is fpgatrain.Linear
+    assert model.ReLU is fpgatrain.ReLU
+    assert model.MSELoss is fpgatrain.MSELoss
+    assert model.SoftmaxCrossEntropy is fpgatrain.SoftmaxCrossEntropy
+    assert model.SGD is fpgatrain.SGD
+    assert model.train is fpgatrain.train
+    assert model.simulate_training is fpgatrain.simulate_training
+    assert model.PrecisionSearch is fpgatrain.PrecisionSearch
+    assert model.fixed_point.quantize is fpgatrain.quantize
+    assert model.layers.MLP is fpgatrain.MLP
+    assert model.losses.MSELoss is fpgatrain.MSELoss
+    assert model.optimizers.SGD is fpgatrain.SGD
+    assert model.training.train_step is fpgatrain.train_step
+    assert model.stochastic_rounding.LfsrPrng is fpgatrain.LfsrPrng
+    assert model.precision_search.PrecisionSearch is fpgatrain.PrecisionSearch

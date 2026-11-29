@@ -1,6 +1,89 @@
 # SPDX-License-Identifier: Apache-2.0
-"""FPGATrain package metadata (Phase 0 skeleton)."""
+"""FPGATrain public Python API."""
 
 from fpgatrain._version import __version__
+from fpgatrain.api import (
+    PrecisionSearch,
+    StepMetrics,
+    SweepCandidate,
+    TrainingResult,
+    evaluate_model,
+    load_mnist_splits,
+    quantize_uint8_dataset,
+    simulate_training,
+    train,
+    train_step,
+    verify_bit_exact,
+)
+from fpgatrain.config import TrainConfig, load_config
+from fpgatrain.model import (
+    MLP,
+    SGD,
+    Linear,
+    MSELoss,
+    ReLU,
+    SoftmaxCrossEntropy,
+)
+from fpgatrain.quant import (
+    FixedPointConfig,
+    LfsrPrng,
+    RngStreams,
+    accumulate,
+    dequantize,
+    multiply,
+    quantize,
+    requantize,
+)
+from fpgatrain.reference import (
+    clip_gradient,
+    dense_backward,
+    dense_forward,
+    mse_loss,
+    mse_loss_grad,
+    relu,
+    relu_grad,
+    sgd_momentum_update,
+    sgd_update,
+    softmax_cross_entropy_grad,
+)
 
-__all__ = ["__version__"]
+__all__ = [
+    "FixedPointConfig",
+    "LfsrPrng",
+    "Linear",
+    "MLP",
+    "MSELoss",
+    "PrecisionSearch",
+    "ReLU",
+    "RngStreams",
+    "SGD",
+    "SoftmaxCrossEntropy",
+    "StepMetrics",
+    "SweepCandidate",
+    "TrainConfig",
+    "TrainingResult",
+    "__version__",
+    "accumulate",
+    "clip_gradient",
+    "dense_backward",
+    "dense_forward",
+    "dequantize",
+    "evaluate_model",
+    "load_config",
+    "load_mnist_splits",
+    "mse_loss",
+    "mse_loss_grad",
+    "multiply",
+    "quantize",
+    "quantize_uint8_dataset",
+    "relu",
+    "relu_grad",
+    "requantize",
+    "sgd_momentum_update",
+    "sgd_update",
+    "simulate_training",
+    "softmax_cross_entropy_grad",
+    "train",
+    "train_step",
+    "verify_bit_exact",
+]

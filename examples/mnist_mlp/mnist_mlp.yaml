@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+model:
+  layers: [784, 64, 10]
+  activation: relu
+  loss: mse
+  optimizer: sgd_momentum
+
+fixed_point:
+  act_width: 16
+  act_frac: 10
+  weight_width: 16
+  weight_frac: 10
+  grad_width: 18
+  grad_frac: 12
+  accum_width: 38
+  accum_frac: 20
+  optimizer_state_width: 22
+  optimizer_state_frac: 14
+  rounding: stochastic
+  saturation: true
+  stochastic_seed: 42405 # 0xA5A5
+  stochastic_lfsr_width: 16
+
+training:
+  dataset: mnist
+  lr_shift: -7
+  momentum_shift: 3
+  batch_size: 16
+  steps: 2500
+  seed: 20261128

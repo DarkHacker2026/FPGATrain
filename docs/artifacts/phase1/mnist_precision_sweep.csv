@@ -1,0 +1,20 @@
+stage,name,act_width,act_frac,weight_width,weight_frac,grad_width,grad_frac,accum_width,accum_frac,optimizer_state_width,optimizer_state_frac,rounding,saturation,lr_shift,grad_clip,momentum_shift,train_samples,val_samples,test_samples,val_accuracy,test_accuracy,sat_count,zero_update_rate,rationale
+A_width,w8_p0_stoch_sat1_lr-8,8,4,8,4,10,5,22,8,16,8,stochastic,True,-8,,,10000,2000,10000,0.635000,0.640500,0,0.999900,Stage A: baseline width sweep
+A_width,w10_p0_stoch_sat1_lr-8,10,5,10,5,12,7,26,10,16,9,stochastic,True,-8,,,10000,2000,10000,0.705500,0.716700,0,0.999771,Stage A: baseline width sweep
+A_width,w12_p0_stoch_sat1_lr-8,12,6,12,6,14,8,30,12,18,10,stochastic,True,-8,,,10000,2000,10000,0.780500,0.775400,0,0.999522,Stage A: baseline width sweep
+A_width,w16_p0_stoch_sat1_lr-8,16,8,16,8,18,10,38,16,22,12,stochastic,True,-8,,,10000,2000,10000,0.820500,0.829000,0,0.997973,Stage A: baseline width sweep
+B_round_sat,w16_p0_nearest_sat1_lr-8,16,8,16,8,18,10,38,16,22,12,nearest,True,-8,,,10000,2000,10000,0.067000,0.067600,0,0.999997,"Stage B: rounding=nearest, saturation=True at width=16"
+B_round_sat,w16_p0_nearest_sat0_lr-8,16,8,16,8,18,10,38,16,22,12,nearest,False,-8,,,10000,2000,10000,0.067000,0.067600,0,0.999997,"Stage B: rounding=nearest, saturation=False at width=16"
+B_round_sat,w16_p0_stochastic_sat1_lr-8,16,8,16,8,18,10,38,16,22,12,stochastic,True,-8,,,10000,2000,10000,0.820500,0.829000,0,0.997973,"Stage B: rounding=stochastic, saturation=True at width=16"
+B_round_sat,w16_p0_stochastic_sat0_lr-8,16,8,16,8,18,10,38,16,22,12,stochastic,False,-8,,,10000,2000,10000,0.820500,0.829000,0,0.997973,"Stage B: rounding=stochastic, saturation=False at width=16"
+C_frac_profile,w16_p0_stochastic_sat1_lr-8,16,8,16,8,18,10,38,16,22,12,stochastic,True,-8,,,10000,2000,10000,0.820500,0.829000,0,0.997973,Stage C: fraction profile 0 for width=16
+C_frac_profile,w16_p1_stochastic_sat1_lr-8,16,10,16,10,18,12,38,20,22,14,stochastic,True,-8,,,10000,2000,10000,0.838500,0.845100,0,0.991543,Stage C: fraction profile 1 for width=16
+D_lr_shift,w16_stochastic_sat1_lr-6,16,10,16,10,18,12,38,20,22,14,stochastic,True,-6,,,10000,2000,10000,0.910000,0.901600,0,0.976896,Stage D: lr_shift=-6
+D_lr_shift,w16_stochastic_sat1_lr-7,16,10,16,10,18,12,38,20,22,14,stochastic,True,-7,,,10000,2000,10000,0.876000,0.882200,0,0.985964,Stage D: lr_shift=-7
+D_lr_shift,w16_stochastic_sat1_lr-8,16,10,16,10,18,12,38,20,22,14,stochastic,True,-8,,,10000,2000,10000,0.838500,0.845100,0,0.991543,Stage D: lr_shift=-8
+D_lr_shift,w16_stochastic_sat1_lr-9,16,10,16,10,18,12,38,20,22,14,stochastic,True,-9,,,10000,2000,10000,0.771500,0.778600,0,0.994978,Stage D: lr_shift=-9
+E_grad_clip,w16_stochastic_sat1_lr-6_clipNone,16,10,16,10,18,12,38,20,22,14,stochastic,True,-6,,,10000,2000,10000,0.910000,0.901600,0,0.976896,Stage E: grad_clip=None
+E_grad_clip,w16_stochastic_sat1_lr-6_clip4096,16,10,16,10,18,12,38,20,22,14,stochastic,True,-6,4096,,10000,2000,10000,0.910000,0.901600,0,0.976896,Stage E: grad_clip=4096
+F_refinement,w16_stochastic_sat1_lr-6_clipNone_mom3_lr-6,16,10,16,10,18,12,38,20,22,14,stochastic,True,-6,,3,10000,2000,10000,0.930500,0.923300,445705,0.881006,Stage F: add hardware shift-momentum (1 - 2^-3 = 0.875) at lr=2^-6
+F_refinement,w16_stochastic_sat1_lr-6_clipNone_mom3_lr-7,16,10,16,10,18,12,38,20,22,14,stochastic,True,-7,,3,10000,2000,10000,0.931000,0.927200,327541,0.897061,Stage F: add hardware shift-momentum (1 - 2^-3 = 0.875) at lr=2^-7
+F_refinement,w12_p0_stochastic_sat1_mom3_lr-6,12,6,12,6,14,8,30,12,18,10,stochastic,True,-6,256,3,10000,2000,10000,0.098500,0.100900,2166897,0.954065,Stage F: compact 12-bit hardware candidate with shift-momentum

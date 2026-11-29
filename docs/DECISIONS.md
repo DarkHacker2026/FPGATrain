@@ -45,3 +45,27 @@ All significant architecture, numerical, API, licensing, verification, and tooli
 ### D-010: Single `examples/arty_a7_uart/README.md`
 - **Decision:** Create a single `examples/arty_a7_uart/README.md` (resolving a duplicate listing in the specification tree).
 - **Rationale:** Filesystems cannot hold two identical filenames in one directory.
+
+---
+
+## 2026-11-28 — Phase 1 Decisions
+
+### D-011: Staged Fixed-Point Precision Sweep (Stages A–F)
+- **Decision:** Replace an exhaustive 512-candidate cross-product with a documented 6-stage coordinate/refinement search (Stage A width $\to$ Stage B rounding & saturation $\to$ Stage C fraction profile $\to$ Stage D learning-rate shift $\to$ Stage E gradient clipping $\to$ Stage F targeted refinement) on the `10,000` train / `2,000` val / `10,000` test MNIST split (`seed=20261128`).
+- **Rationale:** Exhaustively running 512 full pure-Python integer MNIST runs is unnecessary for identifying viable low-precision operating points; staged search isolates each design axis cleanly and remains 100% reproducible without misrepresenting partial search as exhaustive.
+
+### D-012: Explicit MSE One-Hot Target Scaling & Approximate Softmax-CE Labeling
+- **Decision:** Standardize MSE as the primary Phase 1 loss using one-hot targets quantized to `(act_width, act_frac)` with saturation (`target_pos = min(1 << act_frac, 2^(act_width-1) - 1)`, `target_neg = 0`). Label `softmax_cross_entropy_grad` explicitly as `APPROXIMATE_LUT`.
+- **Rationale:** Ensures exact integer MSE arithmetic without implicit target scaling and prevents approximate Softmax-CE from obscuring bit-exactness guarantees.
+
+### D-013: Isolated Per-Operation LFSR RNG Streams
+- **Decision:** Derive independent nonzero LFSR seeds per operation (`forward_layer_k`, `loss`, `backward_layer_k`, `optimizer_layer_k`, `telemetry`) deterministically from `stochastic_seed` using an integer SplitMix64-style derivation, rather than sharing one global LFSR.
+- **Rationale:** Prevents variable-length execution in one layer or module from shifting random streams in downstream layers, keeping per-module hardware/software lockstep verification clean.
+
+### D-014: Explicit Separation of Float32 Adam vs. Float32 SGD Baselines
+- **Decision:** Evaluate and report `Float32 SGD` (matching hardware optimizer family) and, if needed to reach $\ge 97\%$ test accuracy on the 10k subset, `Float32 Adam` separately in `docs/results.md`, never conflating Adam with fixed-point SGD as if they were the same optimizer.
+- **Rationale:** Maintains fair, transparent comparisons between software baselines and fixed-point hardware training.
+
+### D-015: Phase 1 Representative Benchmark Outcome (`TARGET NOT MET` — Honest Diagnosis)
+- **Decision:** Record Phase 1 status honestly as `TARGET NOT MET` for the 4-epoch `10,000 / 2,000 / 10,000` split (`seed=20261128`), and select `w16_p1_stochastic_sat1_mom3_lr-7` (`act=(16,10), weight=(16,10), grad=(18,12), accum=(38,20), opt=(22,14), rounding="stochastic", saturation=True, lr_shift=-7, momentum_shift=3`) as the default Phase 1 configuration (`92.72%` test accuracy).
+- **Rationale:** Two measured bottlenecks explain the gap: (1) on `10,000` training samples (1/6 of MNIST), even Float32 `784-64-10` caps at `95.06%` (SGD+mom MSE) / `96.66%` (AdamW+Dropout CE), whereas `58,000` training samples reaches `97.81%`; (2) in 4 epochs (`2,500` updates at `bs=16`), fixed-point `w16` with stochastic rounding and shift-momentum reaches `92.72%` (`+2.34 pp` below 10k Float32 SGD MSE), while `FT_ROUND_NEAREST` stalls at `6.76%` (`zero_upd=100.0%`).

@@ -191,3 +191,24 @@ Saturation always occurs **after** rounding so that rounding a value near `q_max
   - Verilator is the primary verification simulator and linter; Icarus Verilog is optional secondary support.
   - Phase 1 representative accuracy benchmarks must use $\ge 10{,}000$ MNIST training images and all $10{,}000$ MNIST test images. No result may be labeled `TARGET MET` unless obtained on that representative benchmark.
   - Phase 3 end-to-end 1,000-step bit-exact RTL simulation uses a downsized parameterized MNIST network (`64-16-10` or `196-32-10`), paired with a shorter `784-64-10` scalability smoke run.
+
+---
+
+## 8. MSE Target Representation & Per-Operation RNG Streams
+
+### 8.1 MSE Target Scaling (10-Class Classification)
+- Primary Phase 1 loss is **MSE** (`mse_loss`, `mse_loss_grad`). Softmax cross-entropy (`softmax_cross_entropy_grad`) is optional and explicitly labeled `APPROXIMATE_LUT`.
+- For 10-class classification, targets are one-hot vectors quantized into the activation fixed-point format `(act_width, act_frac)`:
+  - Positive class target: normalized `1.0` quantized with saturation to `(act_width, act_frac)`, i.e., `min(1 << act_frac, (1 << (act_width - 1)) - 1)`.
+  - Negative class targets: `0`.
+- Loss and loss gradient are computed strictly in integer fixed-point arithmetic (`diff = pred - target` in activation format, aligned/scaled to gradient format).
+
+### 8.2 Isolated Per-Operation RNG Streams
+- A single shared LFSR must **not** be used across operations because differing iteration counts or early zeros would couple unrelated layers.
+- Instead, deterministic per-operation LFSR instances are derived from `root_seed` via an integer split-seed hash:
+  - `forward_layer_0`, `forward_layer_1`, ..., `forward_layer_N`
+  - `loss`
+  - `backward_layer_N`, ..., `backward_layer_0`
+  - `optimizer_layer_0`, ..., `optimizer_layer_N`
+  - `telemetry`
+- Each stream holds an independent `LFSR_WIDTH`-bit nonzero state and advances solely according to the strict LFSR consumption contract in Section 5.

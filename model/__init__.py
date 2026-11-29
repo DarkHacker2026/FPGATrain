@@ -1,10 +1,46 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Thin re-export package pointing to canonical implementations in ``fpgatrain``.
+"""Thin re-exports of canonical fpgatrain fixed-point and model APIs (no duplicate logic)."""
 
-All numerical, fixed-point, and training implementations live exclusively in
-``src/fpgatrain/`` (see docs/DECISIONS.md D-005).
-"""
+from fpgatrain import (
+    MLP,
+    SGD,
+    FixedPointConfig,
+    LfsrPrng,
+    Linear,
+    MSELoss,
+    PrecisionSearch,
+    ReLU,
+    RngStreams,
+    SoftmaxCrossEntropy,
+    __version__,
+    accumulate,
+    dequantize,
+    multiply,
+    quantize,
+    requantize,
+    simulate_training,
+    train,
+    train_step,
+)
 
-from fpgatrain import __version__
-
-__all__ = ["__version__"]
+__all__ = [
+    "FixedPointConfig",
+    "LfsrPrng",
+    "Linear",
+    "MLP",
+    "MSELoss",
+    "PrecisionSearch",
+    "ReLU",
+    "RngStreams",
+    "SGD",
+    "SoftmaxCrossEntropy",
+    "__version__",
+    "accumulate",
+    "dequantize",
+    "multiply",
+    "quantize",
+    "requantize",
+    "simulate_training",
+    "train",
+    "train_step",
+]

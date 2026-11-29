@@ -76,6 +76,7 @@ config = FixedPointConfig(act_width=16, act_frac=10, weight_width=16, weight_fra
 - Sweep CSV: [`artifacts/phase1/mnist_precision_sweep.csv`](artifacts/phase1/mnist_precision_sweep.csv)
 - Sweep JSON: [`artifacts/phase1/mnist_precision_sweep.json`](artifacts/phase1/mnist_precision_sweep.json)
 - Accuracy vs. Bit-Width Plot: [`artifacts/phase1/accuracy_vs_bitwidth.png`](artifacts/phase1/accuracy_vs_bitwidth.png)
+- **Phase 1c Tuning & Validation-Only Confirmation (`TARGET MET` vs 10k Float32 SGD+mom MSE):** [`phase1c_results.md`](phase1c_results.md) — promoted v0.1 default (`w16_p1`, `lr_shift=-7`, `momentum_shift=1`, `target_shift=1`, `10` epochs, `bs=16`) achieves **`94.61%`** test accuracy (`+0.45 pp` gap to `95.06%`).
 
 ![Accuracy vs Bit Width](artifacts/phase1/accuracy_vs_bitwidth.png)
 

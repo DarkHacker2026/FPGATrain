@@ -1,9 +1,34 @@
 # FPGATrain Phase 1c Tuning Results
 
-**Acceptance Status:** `TARGET NOT MET`
+**Final Phase 1c Acceptance Status:** `TARGET MET` *(via pre-registered validation-only confirmation below; initial 6-experiment sweep was `CONDITIONALLY MET`)*
 - **Float32 SGD+momentum MSE (10k):** `95.06%`
 - **Required fixed-point accuracy (<= 1.00 pp gap):** `94.06%`
-- **Best fixed-point result:** `w16_mom1_lr-8` (`93.96%`, gap `+1.10 pp`)
+- **Final validation-selected & single-test result:** `val_lr-7_ts1_ep10` (**`94.61%` test**, `94.90%` val, **`+0.45 pp` gap**, `sat=43746`, `zero_upd=94.71%`)
+
+## Diagnostic Metric Definitions
+
+- `zero_gradient_fraction`: fraction of gradient elements equal to zero after quantization (`90.83%` without momentum, `91.07%` with `momentum_shift=3`).
+- `below_lsb_update_fraction`: fraction of proposed updates whose magnitude is below one weight LSB before stochastic rounding (`96.02%` without momentum, `96.15%` with `momentum_shift=3`).
+- `zero_update_rate`: fraction of weight elements whose stored value does not change after quantization, rounding, and saturation (`93.92%` without momentum, `83.88%` with `momentum_shift=3` on the 256-sample trace; `94.71%` on the 10-epoch confirmation run).
+
+## Pre-Registered Validation-Only Confirmation (`scripts/run_phase1c_confirmation.py`)
+
+| Candidate (Val-Only Grid) | LR Shift | Mom Shift | Target Shift | Epochs | Val Acc | Test Acc |
+|---|---|---|---|---|---|---|
+| `val_lr-8_ts0_ep6` | `-8` | `1` | `0` | 6 | 93.70% | — |
+| `val_lr-8_ts0_ep8` | `-8` | `1` | `0` | 8 | 94.70% | — |
+| `val_lr-8_ts0_ep10` | `-8` | `1` | `0` | 10 | 94.75% | — |
+| `val_lr-8_ts1_ep6` | `-8` | `1` | `1` | 6 | 93.90% | — |
+| `val_lr-8_ts1_ep8` | `-8` | `1` | `1` | 8 | 94.50% | — |
+| `val_lr-8_ts1_ep10` | `-8` | `1` | `1` | 10 | 94.60% | — |
+| `val_lr-7_ts0_ep6` | `-7` | `1` | `0` | 6 | 94.25% | — |
+| `val_lr-7_ts0_ep8` | `-7` | `1` | `0` | 8 | 94.45% | — |
+| `val_lr-7_ts0_ep10` | `-7` | `1` | `0` | 10 | 94.35% | — |
+| `val_lr-7_ts1_ep6` | `-7` | `1` | `1` | 6 | 94.20% | — |
+| `val_lr-7_ts1_ep8` | `-7` | `1` | `1` | 8 | 94.75% | — |
+| **`val_lr-7_ts1_ep10` (Selected)** | `-7` | `1` | `1` | 10 | **94.90%** | **94.61%** (`TARGET MET`, `+0.45 pp`) |
+
+- Confirmation artifact: [`artifacts/phase1c/phase1c_confirmation.json`](artifacts/phase1c/phase1c_confirmation.json)
 
 ## Diagnostics (Zero-Update & Gradient Distribution)
 

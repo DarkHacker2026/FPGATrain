@@ -24,7 +24,8 @@ fixed_point:
 training:
   dataset: mnist
   lr_shift: -7
-  momentum_shift: 3
+  momentum_shift: 1
+  target_shift: 1
   batch_size: 16
-  steps: 2500
+  steps: 6250
   seed: 20261128

@@ -1,0 +1,169 @@
+{
+  "status": "TARGET MET",
+  "required_accuracy": 0.9406,
+  "float32_sgd_mse_baseline": 0.9506,
+  "validation_grid": [
+    {
+      "id": "val_lr-8_ts0_ep6",
+      "lr_shift": -8,
+      "target_shift": 0,
+      "momentum_shift": 1,
+      "epochs": 6,
+      "val_accuracy": 0.937,
+      "sat_count": 1002,
+      "zero_update_rate": 0.9662637636732823,
+      "elapsed_s": 1013.15
+    },
+    {
+      "id": "val_lr-8_ts0_ep8",
+      "lr_shift": -8,
+      "target_shift": 0,
+      "momentum_shift": 1,
+      "epochs": 8,
+      "val_accuracy": 0.947,
+      "sat_count": 10142,
+      "zero_update_rate": 0.966383981135783,
+      "elapsed_s": 1374.59
+    },
+    {
+      "id": "val_lr-8_ts0_ep10",
+      "lr_shift": -8,
+      "target_shift": 0,
+      "momentum_shift": 1,
+      "epochs": 10,
+      "val_accuracy": 0.9475,
+      "sat_count": 36970,
+      "zero_update_rate": 0.9664509302416978,
+      "elapsed_s": 1733.51
+    },
+    {
+      "id": "val_lr-8_ts1_ep6",
+      "lr_shift": -8,
+      "target_shift": 1,
+      "momentum_shift": 1,
+      "epochs": 6,
+      "val_accuracy": 0.939,
+      "sat_count": 1086,
+      "zero_update_rate": 0.9570514442916094,
+      "elapsed_s": 1096.21
+    },
+    {
+      "id": "val_lr-8_ts1_ep8",
+      "lr_shift": -8,
+      "target_shift": 1,
+      "momentum_shift": 1,
+      "epochs": 8,
+      "val_accuracy": 0.945,
+      "sat_count": 11430,
+      "zero_update_rate": 0.9578246374533307,
+      "elapsed_s": 1481.95
+    },
+    {
+      "id": "val_lr-8_ts1_ep10",
+      "lr_shift": -8,
+      "target_shift": 1,
+      "momentum_shift": 1,
+      "epochs": 10,
+      "val_accuracy": 0.946,
+      "sat_count": 40647,
+      "zero_update_rate": 0.958358432697976,
+      "elapsed_s": 1845.96
+    },
+    {
+      "id": "val_lr-7_ts0_ep6",
+      "lr_shift": -7,
+      "target_shift": 0,
+      "momentum_shift": 1,
+      "epochs": 6,
+      "val_accuracy": 0.9425,
+      "sat_count": 1175,
+      "zero_update_rate": 0.9624239470753914,
+      "elapsed_s": 1001.26
+    },
+    {
+      "id": "val_lr-7_ts0_ep8",
+      "lr_shift": -7,
+      "target_shift": 0,
+      "momentum_shift": 1,
+      "epochs": 8,
+      "val_accuracy": 0.9445,
+      "sat_count": 11453,
+      "zero_update_rate": 0.9629119355472588,
+      "elapsed_s": 1360.61
+    },
+    {
+      "id": "val_lr-7_ts0_ep10",
+      "lr_shift": -7,
+      "target_shift": 0,
+      "momentum_shift": 1,
+      "epochs": 10,
+      "val_accuracy": 0.9435,
+      "sat_count": 41798,
+      "zero_update_rate": 0.9632567498526233,
+      "elapsed_s": 1717.85
+    },
+    {
+      "id": "val_lr-7_ts1_ep6",
+      "lr_shift": -7,
+      "target_shift": 1,
+      "momentum_shift": 1,
+      "epochs": 6,
+      "val_accuracy": 0.942,
+      "sat_count": 1344,
+      "zero_update_rate": 0.9442042889893234,
+      "elapsed_s": 1064.54
+    },
+    {
+      "id": "val_lr-7_ts1_ep8",
+      "lr_shift": -7,
+      "target_shift": 1,
+      "momentum_shift": 1,
+      "epochs": 8,
+      "val_accuracy": 0.9475,
+      "sat_count": 12997,
+      "zero_update_rate": 0.9459316093535076,
+      "elapsed_s": 1443.35
+    },
+    {
+      "id": "val_lr-7_ts1_ep10",
+      "lr_shift": -7,
+      "target_shift": 1,
+      "momentum_shift": 1,
+      "epochs": 10,
+      "val_accuracy": 0.949,
+      "sat_count": 43746,
+      "zero_update_rate": 0.9471496293967381,
+      "elapsed_s": 1809.01
+    }
+  ],
+  "selected_by_validation": {
+    "id": "val_lr-7_ts1_ep10",
+    "lr_shift": -7,
+    "target_shift": 1,
+    "momentum_shift": 1,
+    "epochs": 10,
+    "val_accuracy": 0.949,
+    "sat_count": 43746,
+    "zero_update_rate": 0.9471496293967381,
+    "elapsed_s": 1809.01
+  },
+  "final_single_test_evaluation": {
+    "lr_shift": -7,
+    "target_shift": 1,
+    "momentum_shift": 1,
+    "epochs": 10,
+    "val_accuracy": 0.949,
+    "test_accuracy": 0.9461,
+    "gap_to_baseline_pp": 0.44999999999999485,
+    "sat_count": 43746,
+    "zero_update_rate": 0.9471496293967381,
+    "steps_run": 6250,
+    "elapsed_s": 1497.54,
+    "checksums": {
+      "train_images": "440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609",
+      "train_labels": "3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c",
+      "test_images": "8d422c7b0a1c1c79245a5bcf07fe86e33eeafee792b84584aec276f5a2dbc4e6",
+      "test_labels": "f7ae60f92e00ec6debd23a6088c31dbd2371eca3ffa0defaefb259924204aec6"
+    }
+  }
+}

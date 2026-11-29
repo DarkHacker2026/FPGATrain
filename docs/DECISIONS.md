@@ -69,3 +69,18 @@ All significant architecture, numerical, API, licensing, verification, and tooli
 ### D-015: Phase 1 Representative Benchmark Outcome (`TARGET NOT MET` — Honest Diagnosis)
 - **Decision:** Record Phase 1 status honestly as `TARGET NOT MET` for the 4-epoch `10,000 / 2,000 / 10,000` split (`seed=20261128`), and select `w16_p1_stochastic_sat1_mom3_lr-7` (`act=(16,10), weight=(16,10), grad=(18,12), accum=(38,20), opt=(22,14), rounding="stochastic", saturation=True, lr_shift=-7, momentum_shift=3`) as the default Phase 1 configuration (`92.72%` test accuracy).
 - **Rationale:** Two measured bottlenecks explain the gap: (1) on `10,000` training samples (1/6 of MNIST), even Float32 `784-64-10` caps at `95.06%` (SGD+mom MSE) / `96.66%` (AdamW+Dropout CE), whereas `58,000` training samples reaches `97.81%`; (2) in 4 epochs (`2,500` updates at `bs=16`), fixed-point `w16` with stochastic rounding and shift-momentum reaches `92.72%` (`+2.34 pp` below 10k Float32 SGD MSE), while `FT_ROUND_NEAREST` stalls at `6.76%` (`zero_upd=100.0%`).
+
+### D-016: Phase 1c Tuning Findings (`CONDITIONALLY MET` -> Validation-Only Protocol)
+- **Decision:** Record Phase 1c diagnostic definitions (`zero_gradient_fraction`, `below_lsb_update_fraction`, `zero_update_rate`) and Experiments 1–6 in `docs/phase1c_results.md`. Note that `exp6_tshift_1` reached `94.38%` (`test-selected`), while `exp4_mom_1` reached `93.96%` (`val-selected`, `val=94.75%`), requiring a strict pre-registered validation-only confirmation before declaring `TARGET MET`.
+- **Rationale:** Prevents post-hoc test-set selection bias.
+
+### D-017: Validation-Only Phase 1c Confirmation (`TARGET MET` — `94.61%`) & Promoted v0.1 Default
+- **Decision:** Promote the pre-registered validation-selected configuration (`val_lr-7_ts1_ep10`: `val=94.90%`, single frozen test evaluation **`94.61%`**, **`+0.45 pp`** gap vs. `95.06%` 10k Float32 SGD+momentum MSE) as the FPGATrain v0.1 default in `examples/mnist_mlp/mnist_mlp.yaml`.
+- **Exact Bit-Exact Contract Recorded:**
+  - `width_profile`: `w16_p1` — `act=(16, 10)`, `weight=(16, 10)`, `grad=(18, 12)`, `accum=(38, 20)`, `optimizer_state=(22, 14)`
+  - `rounding="stochastic"`, `saturation=True`, `stochastic_seed=0xA5A5`, `stochastic_lfsr_width=16`
+  - `lr_shift=-7`, `momentum_shift=1`, `target_shift=1` (`target_pos=2048` in `Q6.10`), `grad_clip=None`, `batch_size=16`, `epochs=10` (`6250` steps)
+  - Weight init: `np.random.Generator(np.random.PCG64(20261128 + idx * 1009)).normal(0, sqrt(2 / in_features))` quantized via `FT_ROUND_NEAREST` to `(16, 10)`, bias = `0`
+  - Dataset split: `PCG64(20261128).permutation(60000)` $\to$ `[:10000]` train, `[10000:12000]` val, `t10k[:10000]` test
+  - Training-step order: `forward_layer_0 -> relu -> forward_layer_1 -> mse_loss -> mse_loss_grad -> backward_layer_1 -> relu_grad -> backward_layer_0 -> batch_normalize -> optimizer_layer_0 -> optimizer_layer_1`
+- **Rationale:** Satisfies the strict validation-only selection protocol and clears the `>= 94.06%` Phase 1c gate (`+0.45 pp` <= `1.00 pp`). Note that the `97%` Float32 baseline remains achievable only on the full 58k training set (`97.81%`), not the 10k subset (`95.06%` SGD / `96.66%` AdamW).

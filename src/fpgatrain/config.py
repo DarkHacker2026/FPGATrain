@@ -24,6 +24,7 @@ class TrainConfig:
     lr_shift: int = -8
     momentum_shift: int | None = None
     grad_clip: int | None = None
+    target_shift: int = 0
     batch_size: int = 1
     steps: int = 1000
     seed: int = 20261128
@@ -68,6 +69,7 @@ def load_config(path: str | Path) -> TrainConfig:
         grad_clip=(
             int(train_raw["grad_clip"]) if train_raw.get("grad_clip") is not None else None
         ),
+        target_shift=int(train_raw.get("target_shift", 0)),
         batch_size=int(train_raw.get("batch_size", 1)),
         steps=int(train_raw.get("steps", 1000)),
         seed=int(train_raw.get("seed", 20261128)),

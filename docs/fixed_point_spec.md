@@ -261,3 +261,9 @@ Saturation always occurs **after** rounding so that rounding a value near `q_max
 ## 13. `ft_train_ctrl` Stage Order & Stage-Ordered LFSR Accounting
 - **13-Stage Schedule (per batch sample):** `CFG (independent) -> LOAD_X -> LOAD_Y -> FWD -> EMIT_PRED -> LOSS -> BWD -> WG -> MOM (if use_momentum) -> OPT -> REPLAY (loss_data, 0 LFSR words) -> POLICY -> DONE (after final sample)`.
 - **`ft_train_ctrl` LFSR Consumption:** Consumes `0` LFSR words for control decisions. Datapath/replay LFSR consumption follows strict stage order (`forward -> loss -> backward -> weight gradient -> momentum [2 words/element] -> optimizer [1 word/element] -> replay write [0 words]`).
+
+---
+
+## 14. `ft_mlp_trainer` Top-Level Format & Isolated LFSR Streams
+- **Fixed-Point Formats:** `ACT` (`Q6.10`, 16b), `WEIGHT` (`Q6.10`, 16b), `GRAD` (`Q4.12`, 16b), `ACC_FWD` (`Q18.20`, 38b), `ACC_BWD` (`Q16.22`, 38b), `OPT_STATE` (`Q8.14`, 22b), `LOSS` (`Q6.10`, 16b).
+- **Per-Operation LFSR Seeds:** Derived deterministically from `SEED` with bit-XOR offsets `0x1111` (`fwd0`), `0x2222` (`fwd1`), `0x3333` (`loss`), `0x4444` (`bwd1`), `0x5555` (`bwd0`), `0x6666` (`mom`), `0x7777` (`sgd`), and `0x8888` (`rep`), masked to `LFSR_WIDTH` bits with non-zero fallback `1`. Each stream advances strictly on its own accepted stochastic rounding or random replay-read events.

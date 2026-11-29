@@ -214,3 +214,13 @@ Deterministic 13-stage training pass scheduler (zero datapath arithmetic, `0` LF
 - **Configuration vs. Start:** `cfg_valid && cfg_ready` updates committed policy via `ft_task_gate` without starting a pass; `start` begins a pass when `!busy` (ignored while `busy == 1`) and clears all sticky status flags (`fwd_sat_flag`, `bwd_sat_flag`, `opt_sat_flag`, `replay_full_flag`, `policy_changed`, `error`).
 - **Batching & Replay:** Processes `BATCH_SIZE` samples sequentially (`done` pulses 1 cycle after final sample). Replay writes `loss_data` (`0` LFSR words; sets `replay_full_flag` if full or `!rep_wr_ready`).
 - **Weight Map & Memory Lock:** `TOTAL_WEIGHTS = OUT_DIM*IN_DIM` (`NUM_LAYERS==1`) or `HIDDEN_DIM*IN_DIM + OUT_DIM*HIDDEN_DIM` (`NUM_LAYERS>=2`). Host `w_wr_en`/`w_rd_en` are ignored while `busy == 1`; out-of-range or simultaneous `w_wr_en && w_rd_en` while `!busy` pulses `error` and performs neither op.
+
+---
+
+## 17. `rtl/ft_mlp_trainer.v`
+Top-level fixed-point stochastic-rounding MLP trainer integrating all 15 verified RTL modules.
+
+- **Parameters:** `NUM_LAYERS=2` (`{1,2}`), `IN_DIM=4`, `HIDDEN_DIM=4`, `OUT_DIM=3`, `P=1`, `BATCH_SIZE=1`, `ACT_WIDTH=16`/`ACT_FRAC=10`, `WEIGHT_WIDTH=16`/`WEIGHT_FRAC=10`, `GRAD_WIDTH=16`/`GRAD_FRAC=12`, `ACC_WIDTH=38`, `ACC_FRAC_FWD=20`, `ACC_FRAC_BWD=22`, `OPT_STATE_WIDTH=22`/`OPT_STATE_FRAC=14`, `LOSS_WIDTH=16`/`LOSS_FRAC=10`, `USE_BIAS=1`, `SCALE_2X=1`, `LR_SHIFT=-7`, `MOMENTUM_SHIFT=1`, `ROUND_MODE=1`, `SATURATE=1`, `ADAPT_ENABLE=0`, `REPLAY_DEPTH=16`, `SAMPLE_WIDTH=16`, `LFSR_WIDTH=16`, `SEED=32'h0000A5A5`.
+- **Execution Order (per sample, repeated `BATCH_SIZE` times):** Accept `x` (`IN_DIM` beats) -> Accept `y` (`OUT_DIM` beats) -> Forward layer 0 -> (`NUM_LAYERS==2` ? ReLU0 + Forward layer 1 : skip) -> MSE loss & output gradient -> (`NUM_LAYERS==2` ? Backward layer 1 + ReLU grad 0 : skip) -> Backward layer 0 -> Momentum update (if `use_momentum`) -> SGD/momentum weight+bias update -> Replay write (`loss_data`) -> Precision-policy telemetry update -> `done` for 1 cycle after final sample.
+- **Contiguous Weight & Bias Maps:** Weights: layer 0 `W0[o][i]` at `o*IN_DIM + i` (`0..OUT0*IN_DIM-1`), layer 1 (`NUM_LAYERS==2`) `W1[o][i]` at `HIDDEN_DIM*IN_DIM + o*HIDDEN_DIM + i`. Biases (`USE_BIAS==1`): layer 0 `b0[o]` at `o` (`0..OUT0-1`), layer 1 (`NUM_LAYERS==2`) `b1[o]` at `HIDDEN_DIM + o`. Host writes/reads are locked while `busy == 1`; simultaneous wr+rd or out-of-range addresses assert `error`.
+- **Isolated LFSR Streams:** Eight `ft_lfsr` instances seeded with `SEED ^ 0x1111..0x8888` for `fwd0`, `fwd1`, `loss`, `bwd1`, `bwd0`, `mom`, `sgd`, and `rep`.

@@ -400,8 +400,9 @@ module ft_train_ctrl #(
                             pc_saturation_count <= pc_saturation_count + 16'd1;
                         end
                         if (cfg_use_mom_q) begin
-                            mom_start <= 1'b1;
-                            state     <= ST_MOM;
+                            mom_start  <= 1'b1;
+                            opt_freeze <= cfg_freeze_q;
+                            state      <= ST_MOM;
                         end else begin
                             opt_start  <= 1'b1;
                             opt_freeze <= cfg_freeze_q;

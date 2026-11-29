@@ -35,6 +35,7 @@ from fpgatrain.quant import (
     requantize,
 )
 from fpgatrain.reference import (
+    MlpTrainerRef,
     clip_gradient,
     dense_backward,
     dense_forward,
@@ -53,6 +54,7 @@ __all__ = [
     "Linear",
     "MLP",
     "MSELoss",
+    "MlpTrainerRef",
     "PrecisionSearch",
     "ReLU",
     "RngStreams",

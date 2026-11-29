@@ -11,6 +11,7 @@ from typing import Any
 
 from fpgatrain.quant import FixedPointConfig, LfsrPrng, requantize
 from fpgatrain.reference import (
+    MlpTrainerRef,
     PrecisionControllerRef,
     ReplayBufferRef,
     TaskGateRef,
@@ -548,6 +549,35 @@ def gen_train_ctrl_vectors(count_passes: int = 200) -> list[dict[str, Any]]:
     return vectors
 
 
+def gen_mlp_trainer_vectors(count: int = 200) -> list[dict[str, Any]]:
+    ref = MlpTrainerRef(num_layers=2, in_dim=4, hidden_dim=4, out_dim=3, batch_size=1)
+    rng = random.Random(20261129 + 2 * 4 * 4 * 3 + 1)
+    for addr in range(4 * 4 + 3 * 4):
+        ref.write_weight(addr, rng.randint(-512, 512))
+    for addr in range(4 + 3):
+        ref.write_bias(addr, rng.randint(-256, 256))
+    ref.configure(freeze=False, task_id=0, adapt_en=False, replay_en=True, use_momentum=True)
+    vectors: list[dict[str, Any]] = []
+    for _ in range(count):
+        x = [rng.randint(-1024, 1024) for _ in range(4)]
+        y = [rng.randint(-1024, 1024) for _ in range(3)]
+        res = ref.run_pass([(x, y)])
+        vectors.append(
+            {
+                "x": x,
+                "y": y,
+                "preds": res["preds"][0],
+                "loss": res["losses"][0],
+                "fwd_sat_flag": int(res["fwd_sat_flag"]),
+                "bwd_sat_flag": int(res["bwd_sat_flag"]),
+                "opt_sat_flag": int(res["opt_sat_flag"]),
+                "replay_full_flag": int(res["replay_full_flag"]),
+                "policy_changed": int(res["policy_changed"]),
+            }
+        )
+    return vectors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate golden vectors for cocotb tests.")
     parser.add_argument("--out-dir", type=Path, default=Path("build/golden"))
@@ -597,6 +627,9 @@ def main() -> int:
     )
     (args.out_dir / "ft_train_ctrl.json").write_text(
         json.dumps(gen_train_ctrl_vectors()), encoding="utf-8"
+    )
+    (args.out_dir / "ft_mlp_trainer.json").write_text(
+        json.dumps(gen_mlp_trainer_vectors()), encoding="utf-8"
     )
     print(f"Golden vectors written to {args.out_dir}")
     return 0

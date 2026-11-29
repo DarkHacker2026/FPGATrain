@@ -19,6 +19,7 @@ from fpgatrain.reference.loss import (
     softmax_cross_entropy_grad,
 )
 from fpgatrain.reference.mac import dot_product, mac_step
+from fpgatrain.reference.trainer import MlpTrainerRef, rtl_stream_seed
 from fpgatrain.reference.update import (
     clip_gradient,
     momentum_step_rtl,
@@ -30,6 +31,7 @@ from fpgatrain.reference.update import (
 )
 
 __all__ = [
+    "MlpTrainerRef",
     "PrecisionControllerRef",
     "ReplayBufferRef",
     "TaskGateRef",
@@ -50,6 +52,7 @@ __all__ = [
     "pow2_scale_rtl",
     "relu",
     "relu_grad",
+    "rtl_stream_seed",
     "sgd_momentum_update",
     "sgd_step_rtl",
     "sgd_update",

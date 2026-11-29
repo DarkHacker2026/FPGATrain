@@ -866,6 +866,54 @@ def run_ft_train_ctrl(sim: str) -> None:
         )
 
 
+def run_ft_mlp_trainer(sim: str) -> None:
+    configs = [
+        {"NUM_LAYERS": 1, "IN_DIM": 4, "HIDDEN_DIM": 4, "OUT_DIM": 3, "BATCH_SIZE": 1},
+        {"NUM_LAYERS": 2, "IN_DIM": 4, "HIDDEN_DIM": 4, "OUT_DIM": 3, "BATCH_SIZE": 1},
+        {"NUM_LAYERS": 2, "IN_DIM": 5, "HIDDEN_DIM": 4, "OUT_DIM": 3, "BATCH_SIZE": 2},
+        {"NUM_LAYERS": 2, "IN_DIM": 4, "HIDDEN_DIM": 3, "OUT_DIM": 2, "BATCH_SIZE": 4},
+        {
+            "NUM_LAYERS": 2,
+            "IN_DIM": 4,
+            "HIDDEN_DIM": 4,
+            "OUT_DIM": 3,
+            "P": 2,
+            "BATCH_SIZE": 1,
+            "USE_BIAS": 0,
+            "ADAPT_ENABLE": 1,
+        },
+    ]
+    sources = [
+        ROOT / "rtl" / "ft_lfsr.v",
+        ROOT / "rtl" / "ft_stoch_round.v",
+        ROOT / "rtl" / "ft_fx_mac.v",
+        ROOT / "rtl" / "ft_dense_fwd.v",
+        ROOT / "rtl" / "ft_relu.v",
+        ROOT / "rtl" / "ft_loss_grad.v",
+        ROOT / "rtl" / "ft_dense_bwd.v",
+        ROOT / "rtl" / "ft_relu_grad.v",
+        ROOT / "rtl" / "ft_pow2_scale.v",
+        ROOT / "rtl" / "ft_momentum.v",
+        ROOT / "rtl" / "ft_sgd_update.v",
+        ROOT / "rtl" / "ft_precision_ctl.v",
+        ROOT / "rtl" / "ft_replay_buf.v",
+        ROOT / "rtl" / "ft_task_gate.v",
+        ROOT / "rtl" / "ft_train_ctrl.v",
+        ROOT / "rtl" / "ft_mlp_trainer.v",
+    ]
+    for idx, params in enumerate(configs):
+        print(f"=== ft_mlp_trainer [{idx+1}/{len(configs)}] params={params} ===", flush=True)
+        _run_suite(
+            sim=sim,
+            toplevel="ft_mlp_trainer",
+            sources=sources,
+            test_module="test_ft_mlp_trainer",
+            build_dir=ROOT / "sim_build" / f"ft_mlp_trainer_{idx}",
+            params=params,
+            vec_count=10000,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run FPGATrain cocotb verification suites.")
     parser.add_argument("--sim", default=os.environ.get("SIM", "verilator"))
@@ -887,6 +935,7 @@ def main(argv: list[str] | None = None) -> int:
             "ft_replay_buf",
             "ft_task_gate",
             "ft_train_ctrl",
+            "ft_mlp_trainer",
         ],
     )
     parser.add_argument("--all", action="store_true")
@@ -908,6 +957,7 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_replay_buf(args.sim)
         run_ft_task_gate(args.sim)
         run_ft_train_ctrl(args.sim)
+        run_ft_mlp_trainer(args.sim)
     elif args.module == "ft_lfsr":
         run_ft_lfsr(args.sim)
     elif args.module == "ft_stoch_round":
@@ -938,6 +988,8 @@ def main(argv: list[str] | None = None) -> int:
         run_ft_task_gate(args.sim)
     elif args.module == "ft_train_ctrl":
         run_ft_train_ctrl(args.sim)
+    elif args.module == "ft_mlp_trainer":
+        run_ft_mlp_trainer(args.sim)
 
     print("ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)", flush=True)
     return 0

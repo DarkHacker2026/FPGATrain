@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -28,21 +29,34 @@ def test_version_exposed() -> None:
 
 
 def test_cli_help_and_version() -> None:
+    env = os.environ.copy()
+    env["PYTHONPATH"] = f"{ROOT / 'src'}{os.pathsep}{ROOT}{os.pathsep}{env.get('PYTHONPATH', '')}"
     help_proc = subprocess.run(
-        [sys.executable, "-m", "fpgatrain.cli.main", "--help"],
+        [sys.executable, "-m", "fpgatrain.cli", "--help"],
         capture_output=True,
         text=True,
+        env=env,
         check=True,
     )
     assert "fpgatrain" in help_proc.stdout.lower()
 
     ver_proc = subprocess.run(
-        [sys.executable, "-m", "fpgatrain.cli.main", "version"],
+        [sys.executable, "-m", "fpgatrain.cli", "version"],
         capture_output=True,
         text=True,
+        env=env,
         check=True,
     )
     assert fpgatrain.__version__ in ver_proc.stdout
+
+    ver_flag_proc = subprocess.run(
+        [sys.executable, "-m", "fpgatrain.cli", "--version"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+    assert fpgatrain.__version__ in ver_flag_proc.stdout
 
 
 def test_fusesoc_core_manifest_valid() -> None:

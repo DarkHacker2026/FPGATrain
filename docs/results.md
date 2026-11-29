@@ -249,4 +249,26 @@ config = FixedPointConfig(act_width=16, act_frac=10, weight_width=16, weight_fra
   - `cocotb`: `ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)` — all 16 RTL modules verified, including `ft_mlp_trainer` 5/5 configs (`NUM_LAYERS=1/2`, `BATCH_SIZE=1/2/4`, `P=1/2`, `USE_BIAS=0/1`, `ADAPT_ENABLE=0/1`, `10,000` randomized end-to-end passes per config + directed tests, `0` Python/RTL mismatches, `0` LFSR mismatches)
   - `pytest`, `mypy src tests scripts`, `check_fixed_point_spec.py`, `check_lfsr_polynomial.py`, `check_docs.py`, `check_licenses.py`: `PASS`
 
+## 14. Phase 3 (Part 1) — Public Python API and CLI Productization
+
+- **Status:** `PASS` (`PHASE 3 PART 1 COMPLETE`)
+- **Docker image:** `fpgatrain-verify`
+- **Docker image digest:** `sha256:1a5e5073a774f0be09aec10afff43d35e42b8df129103c9d93705b32083be3c3`
+- **Verilator version:** `Verilator 5.054 2026-11-01 rev v5.054`
+- **cocotb version:** `2.1.0`
+- **Python version:** `Python 3.12.12`
+- **Public API exports:**
+  - `FixedPointConfig`, `MLPConfig`, `TrainResult`, `train_mlp`, `evaluate_mlp`, `generate_rtl`, `run_simulation`
+- **CLI commands implemented:**
+  - `fpgatrain --version`, `fpgatrain train`, `fpgatrain evaluate`, `fpgatrain generate-rtl`, `fpgatrain simulate`, `fpgatrain benchmark`
+- **Test summary:**
+  - `pip install -e .`: `PASS`
+  - `fpgatrain --version`: `PASS` (`fpgatrain 0.1.0.dev0`)
+  - `ruff check .`: `All checks passed!`
+  - `Verilator lint`: `0 warnings/errors` (all 16 RTL modules)
+  - `pytest`: `42 passed in 20.80s` (public API imports, v0.1 default config, reference training/evaluation, RTL generation manifest, CLI help/commands, Verilator simulate, error handling, JSON schema validation, deterministic output)
+  - `mypy src tests scripts`: `Success: no issues found in 45 source files`
+  - `cocotb`: `ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)` (all 16 RTL modules)
+  - `check_fixed_point_spec.py`, `check_lfsr_polynomial.py`, `check_docs.py` (15 docs), `check_licenses.py` (py=69, rtl=17): `PASS`
+
 *(All RTL synthesis, LUT/FF/BRAM/DSP, timing, and board energy numbers remain `NOT MEASURED` / `PENDING` until Phases 3–6.)*

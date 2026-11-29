@@ -70,7 +70,7 @@ docs = [
 ]
 
 [project.scripts]
-fpgatrain = "fpgatrain.cli.main:main"
+fpgatrain = "fpgatrain.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/<your-org>/fpgatrain"
@@ -86,10 +86,11 @@ include-package-data = true
 where = ["src"]
 
 [tool.setuptools.package-data]
-fpgatrain = ["rtl/templates/*.v"]
+fpgatrain = ["rtl/*.v", "rtl/*.vh", "rtl/templates/*.v"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = [".", "src"]
 addopts = "-ra"
 
 [tool.ruff]

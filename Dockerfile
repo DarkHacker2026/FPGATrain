@@ -2,6 +2,7 @@
 FROM verilator/verilator:latest
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV PIP_BREAK_SYSTEM_PACKAGES=1
 
 USER root
 

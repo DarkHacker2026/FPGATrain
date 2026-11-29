@@ -21,6 +21,7 @@ venv/
 # Simulation & EDA artifacts
 sim_build/
 results.xml
+*.result.xml
 *.vcd
 *.fst
 *.ghw

@@ -136,3 +136,12 @@ All significant architecture, numerical, API, licensing, verification, and tooli
 ### D-029: `ft_mlp_trainer` Top-Level Integration, Per-Op LFSR Streams, and Bias/LR Semantics
 - **Decision:** Instantiate all 15 verified RTL modules inside `ft_mlp_trainer.v` with isolated per-operation `ft_lfsr` streams (`SEED ^ 0x1111..0x8888`, non-zero fallback `32'h1`). Clamp lane parallelism `P` per layer (`P_FWD0 = min(P, IN_DIM)`, `P_FWD1 = min(P, HIDDEN_DIM)`, `P_BWD0 = min(P, OUT0)`, `P_BWD1 = min(P, OUT_DIM)`). Use separate contiguous weight (`0..TOTAL_W-1`) and bias (`0..TOTAL_B-1`) address spaces; when `USE_BIAS=0`, bias ports remain on the top-level interface and are ignored. Optimizer datapath modules (`ft_momentum`, `ft_sgd_update`) use parameterized `LR_SHIFT` (`-7` default) with `ADAPT_ENABLE=0` default, and `ft_precision_ctl` tracks telemetry and policy outputs.
 - **Rationale:** Keeps every submodule bit-identical to its standalone verified contract while eliminating cross-operation LFSR correlation and guaranteeing safe elaboration for `P > dim` and `NUM_LAYERS=1`.
+
+---
+
+## 2026-11-29 — Phase 3 Decisions
+
+### D-030: Phase 3 Part 1 Productization — Public Python API, Dataclasses, and Unified Typer CLI
+- **Decision:** Expose a stable, Python-first public API in `src/fpgatrain/api.py` and top-level `fpgatrain` (`FixedPointConfig`, `MLPConfig`, `TrainResult`, `train_mlp`, `evaluate_mlp`, `generate_rtl`, `run_simulation`), defaulting to the promoted v0.1 hardware configuration. Implement the unified command-line interface in `src/fpgatrain/cli.py` (`fpgatrain`) supporting `--version`, `train`, `evaluate`, `generate-rtl`, `simulate`, and `benchmark` using `typer`. All commands validate configuration schemas, support JSON I/O, and operate entirely without FPGA hardware.
+- **Rationale:** Establishes a standard package entry point (`pip install -e .` -> `fpgatrain`), keeps Python reference execution bit-exact with hardware while clearly separating it from Verilator simulation, and provides deterministic manifests for generated RTL.
+

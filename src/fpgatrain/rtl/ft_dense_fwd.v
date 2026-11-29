@@ -1,0 +1,431 @@
+// SPDX-License-Identifier: CERN-OHL-P-2.0
+// Parameterized P-lane signed fixed-point dense forward layer: y = W * x (+ b).
+//
+// Weight memory layout:
+//   Row-major W[output][input], address = output_index * IN_DIM + input_index.
+//
+// P-lane scheduling & reduction order:
+//   For each output neuron o = 0 .. OUT_DIM-1, inputs are processed in tiles
+//   t = 0 .. ceil(IN_DIM / P)-1. Within each tile, lanes k = 0 .. P-1 compute
+//   products in parallel and reduce into the accumulator in strict ascending
+//   lane order k = 0 -> 1 -> ... -> P-1 with per-step saturate_or_wrap.
+//   Inactive tail lanes (t*P + k >= IN_DIM) contribute 0 and do not affect
+//   saturation or LFSR state.
+
+`include "ft_pkg.vh"
+
+module ft_dense_fwd #(
+    parameter IN_DIM       = 4,
+    parameter OUT_DIM      = 4,
+    parameter P            = 1,
+    parameter ACT_WIDTH    = 16,
+    parameter ACT_FRAC     = 10,
+    parameter WEIGHT_WIDTH = 16,
+    parameter WEIGHT_FRAC  = 10,
+    parameter ACC_WIDTH    = 38,
+    parameter ACC_FRAC     = 20,
+    parameter USE_BIAS     = 1,
+    parameter ROUND_MODE   = 1,
+    parameter SATURATE     = 1,
+    parameter LFSR_WIDTH   = 16
+) (
+    input  wire                                                        clk,
+    input  wire                                                        rst,
+
+    // Activation input stream (IN_DIM beats per forward pass; ReLU is external)
+    input  wire                                                        act_valid,
+    output wire                                                        act_ready,
+    input  wire [ACT_WIDTH-1:0]                                        act_data,
+
+    // Bias / control
+    input  wire                                                        clear_acc,
+    input  wire                                                        last_act,
+
+    // Weight memory write + 1-cycle registered readback (ignored when busy == 1)
+    input  wire                                                        w_wr_en,
+    input  wire [((IN_DIM*OUT_DIM<=1)?1:$clog2(IN_DIM*OUT_DIM))-1:0]   w_wr_addr,
+    input  wire [WEIGHT_WIDTH-1:0]                                     w_wr_data,
+    input  wire                                                        w_rd_en,
+    input  wire [((IN_DIM*OUT_DIM<=1)?1:$clog2(IN_DIM*OUT_DIM))-1:0]   w_rd_addr,
+    output reg  [WEIGHT_WIDTH-1:0]                                     w_rd_data,
+
+    // Bias memory write (ignored when busy == 1 or USE_BIAS == 0)
+    /* verilator lint_off UNUSEDSIGNAL */
+    input  wire                                                        b_wr_en,
+    input  wire [((OUT_DIM<=1)?1:$clog2(OUT_DIM))-1:0]                 b_wr_addr,
+    input  wire [WEIGHT_WIDTH-1:0]                                     b_wr_data,
+    /* verilator lint_on UNUSEDSIGNAL */
+
+    // LFSR RNG handshake (used for stochastic output requantization when ACC_FRAC > ACT_FRAC)
+    /* verilator lint_off UNUSEDSIGNAL */
+    input  wire                                                        rng_valid,
+    output wire                                                        rng_ready,
+    input  wire [LFSR_WIDTH-1:0]                                       lfsr_val,
+    /* verilator lint_on UNUSEDSIGNAL */
+
+    // Status
+    output wire                                                        busy,
+
+    // Result stream (OUT_DIM beats in ascending output_index order)
+    output wire                                                        out_valid,
+    input  wire                                                        out_ready,
+    output reg  [ACT_WIDTH-1:0]                                        out_data,
+    output reg                                                         sat_flag
+);
+
+    localparam integer DEPTH_W      = IN_DIM * OUT_DIM;
+    localparam integer ADDR_WIDTH   = (DEPTH_W <= 1) ? 1 : $clog2(DEPTH_W);
+    localparam integer B_ADDR_WIDTH = (OUT_DIM <= 1) ? 1 : $clog2(OUT_DIM);
+    localparam integer IN_IDX_W     = (IN_DIM <= 1)  ? 1 : $clog2(IN_DIM);
+    localparam integer NUM_TILES    = (IN_DIM + P - 1) / P;
+    localparam integer TILE_IDX_W   = (NUM_TILES <= 1) ? 1 : $clog2(NUM_TILES);
+
+    localparam integer PROD_W       = ACT_WIDTH + WEIGHT_WIDTH;
+    localparam integer PROD_F       = ACT_FRAC + WEIGHT_FRAC;
+    localparam integer SHIFT_L_MAC  = (ACC_FRAC > PROD_F) ? (ACC_FRAC - PROD_F) : 0;
+    localparam integer SHIFT_R_MAC  = (PROD_F > ACC_FRAC) ? (PROD_F - ACC_FRAC) : 0;
+    localparam integer SHIFT_L_BIAS = (ACC_FRAC > WEIGHT_FRAC) ? (ACC_FRAC - WEIGHT_FRAC) : 0;
+    localparam integer SHIFT_R_BIAS = (WEIGHT_FRAC > ACC_FRAC) ? (WEIGHT_FRAC - ACC_FRAC) : 0;
+    localparam integer SHIFT_L_OUT  = (ACT_FRAC > ACC_FRAC) ? (ACT_FRAC - ACC_FRAC) : 0;
+    localparam integer SHIFT_R_OUT  = (ACC_FRAC > ACT_FRAC) ? (ACC_FRAC - ACT_FRAC) : 0;
+
+    localparam integer SUM_W        = PROD_W + SHIFT_L_MAC + 2;
+    localparam integer EXT_W        = (SUM_W > ACC_WIDTH + 2) ? SUM_W : (ACC_WIDTH + 2);
+    localparam integer BIAS_RAW_EXT = WEIGHT_WIDTH + SHIFT_L_BIAS;
+    localparam integer BIAS_EXT_W   = ((BIAS_RAW_EXT > ACC_WIDTH) ? BIAS_RAW_EXT : ACC_WIDTH) + 2;
+    localparam integer OUT_EXT_W    = ACC_WIDTH + SHIFT_L_OUT + 2;
+
+    localparam [ACC_WIDTH-1:0] MAX_ACC = {1'b0, {(ACC_WIDTH-1){1'b1}}};
+    localparam [ACC_WIDTH-1:0] MIN_ACC = {1'b1, {(ACC_WIDTH-1){1'b0}}};
+    localparam [ACT_WIDTH-1:0] MAX_ACT = {1'b0, {(ACT_WIDTH-1){1'b1}}};
+    localparam [ACT_WIDTH-1:0] MIN_ACT = {1'b1, {(ACT_WIDTH-1){1'b0}}};
+
+    localparam [2:0] ST_IDLE = 3'd0;
+    localparam [2:0] ST_LOAD = 3'd1;
+    localparam [2:0] ST_MAC  = 3'd2;
+    localparam [2:0] ST_REQ  = 3'd3;
+    localparam [2:0] ST_OUT  = 3'd4;
+
+    reg [2:0] state;
+    reg       out_valid_q;
+    reg       pass_clear_q;
+    reg [IN_IDX_W-1:0]     in_cnt;
+    reg [B_ADDR_WIDTH-1:0] out_idx;
+    reg [TILE_IDX_W-1:0]   tile_idx;
+
+    reg signed [ACT_WIDTH-1:0]    act_mem  [0:IN_DIM-1];
+    reg signed [WEIGHT_WIDTH-1:0] w_mem    [0:DEPTH_W-1];
+    reg signed [WEIGHT_WIDTH-1:0] b_mem    [0:OUT_DIM-1];
+    reg signed [ACC_WIDTH-1:0]    acc_mem  [0:OUT_DIM-1];
+    reg                           sat_mem  [0:OUT_DIM-1];
+
+    reg signed [ACC_WIDTH-1:0] acc_reg;
+    reg                        sat_sticky;
+
+    assign busy      = (state != ST_IDLE);
+    assign out_valid = out_valid_q;
+    assign act_ready = (state == ST_IDLE) || (state == ST_LOAD);
+
+    // -------------------------------------------------------------------------
+    // Bias alignment to (ACC_WIDTH, ACC_FRAC) for neuron out_idx
+    // -------------------------------------------------------------------------
+    wire signed [WEIGHT_WIDTH-1:0] cur_bias_raw;
+    reg  signed [ACC_WIDTH-1:0]    cur_bias_aligned;
+    reg                            cur_bias_sat;
+
+    assign cur_bias_raw = (USE_BIAS != 0) ? b_mem[out_idx] : {WEIGHT_WIDTH{1'b0}};
+
+    always @(*) begin : proc_bias_align
+        reg signed [BIAS_EXT_W-1:0] b_ext;
+        reg signed [WEIGHT_WIDTH-1:0] b_q;
+        reg b_in_range;
+        b_ext            = {BIAS_EXT_W{1'b0}};
+        b_q              = {WEIGHT_WIDTH{1'b0}};
+        b_in_range       = 1'b1;
+        cur_bias_aligned = {ACC_WIDTH{1'b0}};
+        cur_bias_sat     = 1'b0;
+        if (USE_BIAS != 0) begin
+            if (SHIFT_R_BIAS == 0) begin
+                b_ext = $signed({{(BIAS_EXT_W - WEIGHT_WIDTH - SHIFT_L_BIAS){cur_bias_raw[WEIGHT_WIDTH-1]}},
+                                 cur_bias_raw, {SHIFT_L_BIAS{1'b0}}});
+            end else begin
+                b_q   = cur_bias_raw >>> SHIFT_R_BIAS;
+                b_ext = {{(BIAS_EXT_W - WEIGHT_WIDTH){b_q[WEIGHT_WIDTH-1]}}, b_q};
+            end
+            b_in_range = (&b_ext[BIAS_EXT_W-1:ACC_WIDTH-1]) || (~|b_ext[BIAS_EXT_W-1:ACC_WIDTH-1]);
+            cur_bias_sat = ~b_in_range;
+            if ((~b_in_range) && (SATURATE != 0)) begin
+                cur_bias_aligned = b_ext[BIAS_EXT_W-1] ? $signed(MIN_ACC) : $signed(MAX_ACC);
+            end else begin
+                cur_bias_aligned = $signed(b_ext[ACC_WIDTH-1:0]);
+            end
+        end
+    end
+
+    // -------------------------------------------------------------------------
+    // P-lane combinational multiply + strict ascending lane reduction
+    // -------------------------------------------------------------------------
+    wire signed [ACC_WIDTH-1:0] base_acc;
+    wire                        base_sat;
+    reg  signed [ACC_WIDTH-1:0] lane_acc [0:P];
+    reg                         lane_sat [0:P];
+
+    assign base_acc = (tile_idx == {TILE_IDX_W{1'b0}})
+        ? (pass_clear_q ? cur_bias_aligned : acc_mem[out_idx])
+        : acc_reg;
+    assign base_sat = (tile_idx == {TILE_IDX_W{1'b0}})
+        ? (pass_clear_q ? cur_bias_sat : sat_mem[out_idx])
+        : sat_sticky;
+
+    always @(*) begin : proc_p_lanes
+        integer k;
+        integer idx_a;
+        /* verilator lint_off UNUSEDSIGNAL */
+        integer idx_w;
+        /* verilator lint_on UNUSEDSIGNAL */
+        reg signed [ACT_WIDTH-1:0]    a_op;
+        reg signed [WEIGHT_WIDTH-1:0] w_op;
+        reg signed [PROD_W-1:0]       prod_k;
+        reg signed [PROD_W-1:0]       prod_shifted;
+        reg signed [EXT_W-1:0]        term_ext;
+        reg signed [EXT_W-1:0]        acc_ext;
+        reg signed [EXT_W-1:0]        sum_full;
+        reg                           in_range_k;
+        reg                           sat_k;
+
+        idx_w        = 0;
+        a_op         = {ACT_WIDTH{1'b0}};
+        w_op         = {WEIGHT_WIDTH{1'b0}};
+        prod_k       = {PROD_W{1'b0}};
+        prod_shifted = {PROD_W{1'b0}};
+        term_ext     = {EXT_W{1'b0}};
+        acc_ext      = {EXT_W{1'b0}};
+        sum_full     = {EXT_W{1'b0}};
+        in_range_k   = 1'b1;
+        sat_k        = 1'b0;
+
+        lane_acc[0] = base_acc;
+        lane_sat[0] = base_sat;
+
+        for (k = 0; k < P; k = k + 1) begin
+            idx_a = ($unsigned(tile_idx) * P) + k;
+            if (idx_a < IN_DIM) begin
+                idx_w = ($unsigned(out_idx) * IN_DIM) + idx_a;
+                a_op  = act_mem[idx_a];
+                w_op  = w_mem[idx_w[ADDR_WIDTH-1:0]];
+                prod_k = a_op * w_op;
+
+                if (SHIFT_R_MAC == 0) begin
+                    term_ext = $signed({{(EXT_W - PROD_W - SHIFT_L_MAC){prod_k[PROD_W-1]}},
+                                        prod_k, {SHIFT_L_MAC{1'b0}}});
+                end else begin
+                    prod_shifted = prod_k >>> SHIFT_R_MAC;
+                    term_ext = {{(EXT_W - PROD_W){prod_shifted[PROD_W-1]}}, prod_shifted};
+                end
+
+                acc_ext    = {{(EXT_W - ACC_WIDTH){lane_acc[k][ACC_WIDTH-1]}}, lane_acc[k]};
+                sum_full   = acc_ext + term_ext;
+                in_range_k = (&sum_full[EXT_W-1:ACC_WIDTH-1]) || (~|sum_full[EXT_W-1:ACC_WIDTH-1]);
+                sat_k      = ~in_range_k;
+
+                if (sat_k && (SATURATE != 0)) begin
+                    lane_acc[k+1] = sum_full[EXT_W-1] ? $signed(MIN_ACC) : $signed(MAX_ACC);
+                end else begin
+                    lane_acc[k+1] = $signed(sum_full[ACC_WIDTH-1:0]);
+                end
+                lane_sat[k+1] = lane_sat[k] || sat_k;
+            end else begin
+                // Inactive tail lane: zero product, zero saturation impact
+                lane_acc[k+1] = lane_acc[k];
+                lane_sat[k+1] = lane_sat[k];
+            end
+        end
+    end
+
+    // -------------------------------------------------------------------------
+    // Output requantization: (ACC_WIDTH, ACC_FRAC) -> (ACT_WIDTH, ACT_FRAC)
+    // -------------------------------------------------------------------------
+    reg                         req_in_valid;
+    wire                        req_in_ready;
+    reg  [ACC_WIDTH-1:0]        req_in_data;
+    wire                        req_out_valid;
+    wire [ACT_WIDTH-1:0]        req_out_data;
+    wire                        req_sat_flag;
+
+    generate
+        if (SHIFT_R_OUT > 0) begin : gen_out_round
+            ft_stoch_round #(
+                .IN_WIDTH(ACC_WIDTH),
+                .OUT_WIDTH(ACT_WIDTH),
+                .SHIFT(SHIFT_R_OUT),
+                .ROUND_MODE(ROUND_MODE),
+                .SATURATE(SATURATE),
+                .LFSR_WIDTH(LFSR_WIDTH)
+            ) u_out_round (
+                .clk(clk),
+                .rst(rst),
+                .in_valid(req_in_valid),
+                .in_ready(req_in_ready),
+                .in_data(req_in_data),
+                .rng_valid(rng_valid),
+                .rng_ready(rng_ready),
+                .lfsr_val(lfsr_val),
+                .out_valid(req_out_valid),
+                .out_ready(1'b1),
+                .out_data(req_out_data),
+                .sat_flag(req_sat_flag)
+            );
+        end else begin : gen_out_shift_l
+            reg                  req_valid_q;
+            reg [ACT_WIDTH-1:0]  req_data_q;
+            reg                  req_sat_q;
+            wire signed [OUT_EXT_W-1:0] out_shifted;
+            wire                        out_in_range;
+
+            assign rng_ready     = 1'b0;
+            assign req_in_ready  = ~req_valid_q;
+            assign req_out_valid = req_valid_q;
+            assign req_out_data  = req_data_q;
+            assign req_sat_flag  = req_sat_q;
+
+            assign out_shifted = $signed({{(OUT_EXT_W - ACC_WIDTH - SHIFT_L_OUT){req_in_data[ACC_WIDTH-1]}},
+                                          req_in_data, {SHIFT_L_OUT{1'b0}}});
+            assign out_in_range = (&out_shifted[OUT_EXT_W-1:ACT_WIDTH-1]) ||
+                                  (~|out_shifted[OUT_EXT_W-1:ACT_WIDTH-1]);
+
+            always @(posedge clk) begin
+                if (rst) begin
+                    req_valid_q <= 1'b0;
+                    req_data_q  <= {ACT_WIDTH{1'b0}};
+                    req_sat_q   <= 1'b0;
+                end else begin
+                    req_valid_q <= 1'b0;
+                    if (req_in_valid && req_in_ready) begin
+                        req_valid_q <= 1'b1;
+                        req_sat_q   <= ~out_in_range;
+                        if ((~out_in_range) && (SATURATE != 0)) begin
+                            req_data_q <= out_shifted[OUT_EXT_W-1] ? MIN_ACT : MAX_ACT;
+                        end else begin
+                            req_data_q <= out_shifted[ACT_WIDTH-1:0];
+                        end
+                    end
+                end
+            end
+        end
+    endgenerate
+
+    // -------------------------------------------------------------------------
+    // Main control FSM + synchronous weight/bias memory ports
+    // -------------------------------------------------------------------------
+    integer init_i;
+
+    always @(posedge clk) begin
+        if (rst) begin
+            state        <= ST_IDLE;
+            out_valid_q  <= 1'b0;
+            out_data     <= {ACT_WIDTH{1'b0}};
+            sat_flag     <= 1'b0;
+            pass_clear_q <= 1'b0;
+            in_cnt       <= {IN_IDX_W{1'b0}};
+            out_idx      <= {B_ADDR_WIDTH{1'b0}};
+            tile_idx     <= {TILE_IDX_W{1'b0}};
+            acc_reg      <= {ACC_WIDTH{1'b0}};
+            sat_sticky   <= 1'b0;
+            req_in_valid <= 1'b0;
+            req_in_data  <= {ACC_WIDTH{1'b0}};
+            w_rd_data    <= {WEIGHT_WIDTH{1'b0}};
+            for (init_i = 0; init_i < OUT_DIM; init_i = init_i + 1) begin
+                acc_mem[init_i] <= {ACC_WIDTH{1'b0}};
+                sat_mem[init_i] <= 1'b0;
+            end
+        end else begin
+            req_in_valid <= 1'b0;
+
+            // Host weight/bias writes and 1-cycle registered readback only when !busy
+            if (!busy) begin
+                if (w_wr_en) begin
+                    w_mem[w_wr_addr] <= $signed(w_wr_data);
+                end
+                if (w_rd_en && !w_wr_en) begin
+                    w_rd_data <= w_mem[w_rd_addr];
+                end
+                if (b_wr_en && (USE_BIAS != 0)) begin
+                    b_mem[b_wr_addr] <= $signed(b_wr_data);
+                end
+            end
+
+            case (state)
+                ST_IDLE: begin
+                    if (act_valid && act_ready) begin
+                        act_mem[0]   <= $signed(act_data);
+                        pass_clear_q <= clear_acc;
+                        out_idx      <= {B_ADDR_WIDTH{1'b0}};
+                        tile_idx     <= {TILE_IDX_W{1'b0}};
+                        if (last_act || (IN_DIM == 1)) begin
+                            state <= ST_MAC;
+                        end else begin
+                            in_cnt <= {{(IN_IDX_W-1){1'b0}}, 1'b1};
+                            state  <= ST_LOAD;
+                        end
+                    end
+                end
+
+                ST_LOAD: begin
+                    if (act_valid && act_ready) begin
+                        act_mem[in_cnt] <= $signed(act_data);
+                        if (last_act || ({{(32-IN_IDX_W){1'b0}}, in_cnt} == (IN_DIM - 1))) begin
+                            out_idx  <= {B_ADDR_WIDTH{1'b0}};
+                            tile_idx <= {TILE_IDX_W{1'b0}};
+                            state    <= ST_MAC;
+                        end else begin
+                            in_cnt <= in_cnt + {{(IN_IDX_W-1){1'b0}}, 1'b1};
+                        end
+                    end
+                end
+
+                ST_MAC: begin
+                    acc_reg    <= lane_acc[P];
+                    sat_sticky <= lane_sat[P];
+                    if ({{(32-TILE_IDX_W){1'b0}}, tile_idx} == (NUM_TILES - 1)) begin
+                        if (req_in_ready) begin
+                            acc_mem[out_idx] <= lane_acc[P];
+                            sat_mem[out_idx] <= lane_sat[P];
+                            req_in_valid     <= 1'b1;
+                            req_in_data      <= lane_acc[P];
+                            state            <= ST_REQ;
+                        end
+                    end else begin
+                        tile_idx <= tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+                    end
+                end
+
+                ST_REQ: begin
+                    if (req_out_valid) begin
+                        out_valid_q <= 1'b1;
+                        out_data    <= req_out_data;
+                        sat_flag    <= sat_sticky || req_sat_flag;
+                        state       <= ST_OUT;
+                    end
+                end
+
+                ST_OUT: begin
+                    if (out_valid_q && out_ready) begin
+                        out_valid_q <= 1'b0;
+                        if ({{(32-B_ADDR_WIDTH){1'b0}}, out_idx} == (OUT_DIM - 1)) begin
+                            state <= ST_IDLE;
+                        end else begin
+                            out_idx  <= out_idx + {{(B_ADDR_WIDTH-1){1'b0}}, 1'b1};
+                            tile_idx <= {TILE_IDX_W{1'b0}};
+                            state    <= ST_MAC;
+                        end
+                    end
+                end
+
+                default: begin
+                    state <= ST_IDLE;
+                end
+            endcase
+        end
+    end
+
+endmodule

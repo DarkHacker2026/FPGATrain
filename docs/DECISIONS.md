@@ -157,3 +157,7 @@ All significant architecture, numerical, API, licensing, verification, and tooli
 - **Decision:** Add `scripts/vivado/run_vivado_synth.tcl`, `scripts/vivado/run_vivado_impl.tcl`, and `scripts/vivado/collect_reports.py` targeting `xc7a100tcsg324-1` (configurable) for `small_regression` (`4->4->3`) and `mnist_scale` (`784->128->10`) using a minimal generic `100 MHz` (`10.000 ns`) clock constraint and zero board-specific IP or programming steps.
 - **Rationale:** Keeps hardware synthesis reproducible from a clean checkout without requiring a physical board, strictly separates Vivado synthesis/implementation estimates from measured board performance, and never fabricates results when Vivado is absent.
 
+### D-034: 8-Bank Storage Partitioning for Large Weight/Optimizer Arrays
+- **Decision:** Partition `w_mem` (`ft_dense_fwd.v`, `ft_dense_bwd.v`) and `w_shadow`, `vw_mem`, `wg0_buf` (`ft_mlp_trainer.v`) into 8 banks (`*_b0..*_b7`) when depth `> 16384` (1 bank when `<= 16384`), gate `rst` `for`-loop clearing to single-bank mode, widen `dp_wg_idx`/`opt_idx` to `max(W_ADDR_W, 16)`, and unify `w_shadow` writes into a single write port.
+- **Rationale:** Eliminates Vivado `Synth 8-4556` (>1,000,000-bit single-array elaboration limit) so `mnist_scale` (`784->128->10`) synthesizes cleanly while preserving bit-exact Python/RTL behavior and cycle-accurate interfaces. Note: `mnist_scale` `place_design` still hits `DRC UTLZ-1` on `xc7a100tcsg324-1` because asynchronous-read arrays infer Distributed RAM rather than Block RAM.
+

@@ -128,9 +128,10 @@ fusesoc --cores-root . run --target=sim fpgatrain:lib:ft_cores
 
 ## Vivado synthesis results
 
-- **Target FPGA Family:** AMD Artix-7 (`xc7a100tcsg324-1`, configurable via Tcl arguments)
-- **Status:** `PENDING` (Vivado is not installed in the CI/Docker environment; run [`scripts/vivado/README.md`](scripts/vivado/README.md) locally to populate `reports/vivado/` and regenerate [`docs/vivado_results.md`](docs/vivado_results.md))
-- **Note:** FPGA board deployment and programming are optional future work.
+- **Target FPGA:** AMD Artix-7 (`xc7a100tcsg324-1`, `Vivado v.2025.2`, `100 MHz` generic clock)
+- **`small_regression` (`4->4->3`):** `IMPLEMENTED (Vivado)` — `2,533` LUTs (`4.00%`), `3,790` FFs (`2.99%`), `4` DSPs (`1.67%`), `0` BRAM, `WNS = -1.988 ns`, `0.126 W` estimated power.
+- **`mnist_scale` (`784->128->10`):** `SYNTHESIZED (Vivado)` — `148,110` LUTs (`233.61%`), `47,248` FFs (`37.26%`), `4` DSPs (`1.67%`), `0` BRAM, `WNS = -4.813 ns`, `0.340 W` estimated power; `place_design` hit `DRC UTLZ-1` (Distributed RAM over-utilized because asynchronous-read arrays infer LUTRAM rather than BRAM).
+- **Details:** See [`docs/vivado_results.md`](docs/vivado_results.md) and [`reports/vivado/summary.md`](reports/vivado/summary.md). These are Vivado estimates, not measured board performance.
 
 ---
 

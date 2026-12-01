@@ -113,11 +113,47 @@ module ft_dense_fwd #(
     reg [B_ADDR_WIDTH-1:0] out_idx;
     reg [TILE_IDX_W-1:0]   tile_idx;
 
+    localparam integer W_NBANKS     = (DEPTH_W > 16384) ? 8 : 1;
+    localparam integer W_BANK_DEPTH = (W_NBANKS > 1) ? ((DEPTH_W + 7) / 8) : DEPTH_W;
+    localparam integer W_BADDR_W    = (W_BANK_DEPTH <= 1) ? 1 : $clog2(W_BANK_DEPTH);
+
     reg signed [ACT_WIDTH-1:0]    act_mem  [0:IN_DIM-1];
-    reg signed [WEIGHT_WIDTH-1:0] w_mem    [0:DEPTH_W-1];
+    reg signed [WEIGHT_WIDTH-1:0] w_mem_b0 [0:W_BANK_DEPTH-1];
+    reg signed [WEIGHT_WIDTH-1:0] w_mem_b1 [0:W_BANK_DEPTH-1];
+    reg signed [WEIGHT_WIDTH-1:0] w_mem_b2 [0:W_BANK_DEPTH-1];
+    reg signed [WEIGHT_WIDTH-1:0] w_mem_b3 [0:W_BANK_DEPTH-1];
+    reg signed [WEIGHT_WIDTH-1:0] w_mem_b4 [0:W_BANK_DEPTH-1];
+    reg signed [WEIGHT_WIDTH-1:0] w_mem_b5 [0:W_BANK_DEPTH-1];
+    reg signed [WEIGHT_WIDTH-1:0] w_mem_b6 [0:W_BANK_DEPTH-1];
+    reg signed [WEIGHT_WIDTH-1:0] w_mem_b7 [0:W_BANK_DEPTH-1];
     reg signed [WEIGHT_WIDTH-1:0] b_mem    [0:OUT_DIM-1];
     reg signed [ACC_WIDTH-1:0]    acc_mem  [0:OUT_DIM-1];
     reg                           sat_mem  [0:OUT_DIM-1];
+
+    function signed [WEIGHT_WIDTH-1:0] read_w_bank;
+        input [ADDR_WIDTH-1:0] addr;
+        reg [W_BADDR_W-1:0] baddr;
+        begin
+            if (W_NBANKS == 1) begin
+                read_w_bank = w_mem_b0[addr[W_BADDR_W-1:0]];
+            end else begin
+                /* verilator lint_off SELRANGE */
+                /* verilator lint_off WIDTHTRUNC */
+                /* verilator lint_off WIDTHEXPAND */
+                baddr = addr[ADDR_WIDTH-1:3];
+                case (addr[2:0])
+                    3'd0: read_w_bank = w_mem_b0[baddr];
+                    3'd1: read_w_bank = w_mem_b1[baddr];
+                    3'd2: read_w_bank = w_mem_b2[baddr];
+                    3'd3: read_w_bank = w_mem_b3[baddr];
+                    3'd4: read_w_bank = w_mem_b4[baddr];
+                    3'd5: read_w_bank = w_mem_b5[baddr];
+                    3'd6: read_w_bank = w_mem_b6[baddr];
+                    default: read_w_bank = w_mem_b7[baddr];
+                endcase
+            end
+        end
+    endfunction
 
     reg signed [ACC_WIDTH-1:0] acc_reg;
     reg                        sat_sticky;
@@ -212,7 +248,7 @@ module ft_dense_fwd #(
             if (idx_a < IN_DIM) begin
                 idx_w = ($unsigned(out_idx) * IN_DIM) + idx_a;
                 a_op  = act_mem[idx_a];
-                w_op  = w_mem[idx_w[ADDR_WIDTH-1:0]];
+                w_op  = read_w_bank(idx_w[ADDR_WIDTH-1:0]);
                 prod_k = a_op * w_op;
 
                 if (SHIFT_R_MAC == 0) begin
@@ -344,10 +380,29 @@ module ft_dense_fwd #(
             // Host weight/bias writes and 1-cycle registered readback only when !busy
             if (!busy) begin
                 if (w_wr_en) begin
-                    w_mem[w_wr_addr] <= $signed(w_wr_data);
+                    if (W_NBANKS == 1) begin
+                        w_mem_b0[w_wr_addr[W_BADDR_W-1:0]] <= $signed(w_wr_data);
+                    end else begin
+                        /* verilator lint_off SELRANGE */
+                        /* verilator lint_off WIDTHTRUNC */
+                        /* verilator lint_off WIDTHEXPAND */
+                        case (w_wr_addr[2:0])
+                            3'd0: w_mem_b0[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
+                            3'd1: w_mem_b1[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
+                            3'd2: w_mem_b2[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
+                            3'd3: w_mem_b3[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
+                            3'd4: w_mem_b4[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
+                            3'd5: w_mem_b5[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
+                            3'd6: w_mem_b6[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
+                            default: w_mem_b7[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
+                        endcase
+                        /* verilator lint_on WIDTHEXPAND */
+                        /* verilator lint_on WIDTHTRUNC */
+                        /* verilator lint_on SELRANGE */
+                    end
                 end
                 if (w_rd_en && !w_wr_en) begin
-                    w_rd_data <= w_mem[w_rd_addr];
+                    w_rd_data <= read_w_bank(w_rd_addr);
                 end
                 if (b_wr_en && (USE_BIAS != 0)) begin
                     b_mem[b_wr_addr] <= $signed(b_wr_data);

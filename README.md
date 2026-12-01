@@ -83,6 +83,8 @@ Benchmark complete: 748.50 samples/sec (1.34 ms/step, total 0.0267s, cycles/pass
 
 ## Benchmark Summary (Verilator 5.054 + Python 3.12)
 
+> **Scale & Provenance Note:** The 72-configuration matrix below uses tiny **4-wide layers** (`4->4` and `4->4->4`), and the `100 MHz` throughput numbers are **cycle-count projections** (not place-and-route Fmax). The `784-64-10` MNIST accuracy result (`94.61%` in [`docs/results.md`](docs/results.md)) is **Python-reference only**; see [What Is Verified / What Is Not Verified](#what-is-verified--what-is-not-verified) for RTL verification scope.
+
 Selected points from the 72-configuration sweep ([full table](docs/artifacts/phase3/benchmark_summary.md) | [JSON](docs/artifacts/phase3/benchmark_matrix.json)):
 
 | Config (`4->4` / `4->4->4`) | Cycles/Pass | Cycles/Sample | Cyc/ParamUpd | Projected Pred/s @ 100 MHz | Sim Pred/s (Verilator) | On-Chip (B) | Bit-Exact |

@@ -220,3 +220,67 @@ async def test_fx_mac_directed_and_random(dut) -> None:
             assert sat_f == int(sticky_ref)
             assert p_rtl.state == p_ref.state
             sticky_ref = False
+
+
+@cocotb.test()
+async def test_fx_mac_directed_overflow_and_saturation(dut) -> None:
+    """Verify extreme positive/negative MAC accumulation overflow against Python mac_step."""
+    cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
+    await _reset(dut)
+
+    aw = int(dut.A_WIDTH.value)
+    bw = int(dut.B_WIDTH.value)
+    af = int(dut.A_FRAC.value)
+    bf = int(dut.B_FRAC.value)
+    accw = int(dut.ACC_WIDTH.value)
+    accf = int(dut.ACC_FRAC.value)
+    rnd_mode = int(dut.ROUND_MODE.value)
+    sat_mode = bool(int(dut.SATURATE.value))
+    lfsr_w = int(dut.LFSR_WIDTH.value)
+
+    rnd_str = "nearest" if rnd_mode == 0 else ("stochastic" if rnd_mode == 1 else "truncate")
+    p_rtl = LfsrPrng(width=lfsr_w, seed=0xA5A5)
+    p_ref = LfsrPrng(width=lfsr_w, seed=0xA5A5)
+    prod_frac = af + bf
+
+    hi_a = (1 << (aw - 1)) - 1
+    lo_a = -(1 << (aw - 1))
+    hi_b = (1 << (bw - 1)) - 1
+
+    # Positive overflow chain
+    acc_ref = 0
+    sticky = False
+    for step_idx in range(16):
+        clr = 1 if step_idx == 0 else 0
+        lst = 1 if step_idx == 15 else 0
+        acc_ref, s = mac_step(
+            acc_ref, hi_a, hi_b, prod_frac=prod_frac, accum_width=accw, accum_frac=accf,
+            rounding=rnd_str, saturation=sat_mode, prng=p_ref
+        )
+        sticky = sticky or s
+        out_s, sat_f, ovf_o, sat_o, _ = await _push_mac(
+            dut, a=hi_a, b=hi_b, clear_acc=clr, last=lst,
+            a_width=aw, b_width=bw, acc_width=accw, prng=p_rtl
+        )
+        if lst:
+            assert out_s == acc_ref and ovf_o == int(sticky) and sat_o == int(sat_mode and sticky)
+            assert sat_f == int(sticky)
+
+    # Negative overflow chain
+    acc_ref = 0
+    sticky = False
+    for step_idx in range(16):
+        clr = 1 if step_idx == 0 else 0
+        lst = 1 if step_idx == 15 else 0
+        acc_ref, s = mac_step(
+            acc_ref, lo_a, hi_b, prod_frac=prod_frac, accum_width=accw, accum_frac=accf,
+            rounding=rnd_str, saturation=sat_mode, prng=p_ref
+        )
+        sticky = sticky or s
+        out_s, sat_f, ovf_o, sat_o, _ = await _push_mac(
+            dut, a=lo_a, b=hi_b, clear_acc=clr, last=lst,
+            a_width=aw, b_width=bw, acc_width=accw, prng=p_rtl
+        )
+        if lst:
+            assert out_s == acc_ref and ovf_o == int(sticky) and sat_o == int(sat_mode and sticky)
+            assert sat_f == int(sticky)

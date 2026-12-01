@@ -38,3 +38,13 @@ Every measurement below carries provenance `SIMULATION (Verilator 5.054)` for cy
 docker run --rm -v "${PWD}:/work" -w /work fpgatrain-verify bash -c \
   "PYTHONPATH=src python scripts/run_benchmarks.py --suite matrix --mode verilator --passes-ref 16 --passes-sim 16"
 ```
+
+## 4. Free Open-Source Synthesis Flow (Yosys)
+
+Run board-free synthesis (`synth_xilinx`, `synth_ice40`, or `synth_ecp5`) via:
+
+```bash
+bash scripts/run_yosys_synth.sh xilinx docs/artifacts/phase3
+```
+
+All resource outputs from this flow are strictly labeled **`SYNTHESIZED (Yosys), not place-and-route, not board-measured`**; Fmax and power remain `NOT MEASURED`.

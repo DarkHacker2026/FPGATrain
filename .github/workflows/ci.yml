@@ -33,6 +33,17 @@ jobs:
       - name: Check RTL single source of truth
         run: python scripts/sync_rtl.py --check
 
+  yosys-synth:
+    name: Optional Yosys Free Synthesis
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_YOSYS == 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Yosys
+        run: sudo apt-get update && sudo apt-get install -y yosys
+      - name: Run Yosys synth_xilinx on ft_mlp_trainer
+        run: bash scripts/run_yosys_synth.sh xilinx /tmp/yosys_out
+
   python-tests:
     name: Python Unit Tests (${{ matrix.python-version }})
     runs-on: ubuntu-latest

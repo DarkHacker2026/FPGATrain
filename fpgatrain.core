@@ -7,20 +7,17 @@ filesets:
   rtl:
     files:
       - rtl/ft_pkg.vh: { is_include_file: true }
-      - rtl/ft_fx_adder.v
-      - rtl/ft_fx_multiplier.v
-      - rtl/ft_saturation.v
-      - rtl/ft_fx_mac.v
       - rtl/ft_lfsr.v
       - rtl/ft_stoch_round.v
+      - rtl/ft_fx_mac.v
       - rtl/ft_dense_fwd.v
       - rtl/ft_relu.v
-      - rtl/ft_relu_grad.v
       - rtl/ft_loss_grad.v
-      - rtl/ft_softmax_ce_grad.v
       - rtl/ft_dense_bwd.v
-      - rtl/ft_sgd_update.v
+      - rtl/ft_relu_grad.v
+      - rtl/ft_pow2_scale.v
       - rtl/ft_momentum.v
+      - rtl/ft_sgd_update.v
       - rtl/ft_precision_ctl.v
       - rtl/ft_replay_buf.v
       - rtl/ft_task_gate.v
@@ -28,84 +25,204 @@ filesets:
       - rtl/ft_mlp_trainer.v
     file_type: verilogSource
 
-  mnist_mlp_sim:
-    depend:
-      - fpgatrain:lib:ft_cores:0.1.0
-
-  arty_a7_uart:
-    depend:
-      - fpgatrain:lib:ft_cores:0.1.0
+  sim_tb:
     files:
-      - examples/arty_a7_uart/top.v: { file_type: verilogSource }
-      - examples/arty_a7_uart/constraints.xdc: { file_type: xdc }
+      - tb/fusesoc/sim_main.cpp: { file_type: cppSource }
 
 parameters:
+  NUM_LAYERS:
+    datatype: int
+    default: 2
+    paramtype: vlogparam
+    description: Number of dense layers (1 or 2)
+  IN_DIM:
+    datatype: int
+    default: 4
+    paramtype: vlogparam
+    description: Input feature vector dimension
+  HIDDEN_DIM:
+    datatype: int
+    default: 4
+    paramtype: vlogparam
+    description: Hidden layer neuron count (when NUM_LAYERS == 2)
+  OUT_DIM:
+    datatype: int
+    default: 3
+    paramtype: vlogparam
+    description: Output layer neuron count
+  P:
+    datatype: int
+    default: 1
+    paramtype: vlogparam
+    description: Parallel MAC lanes per dense layer
+  BATCH_SIZE:
+    datatype: int
+    default: 1
+    paramtype: vlogparam
+    description: Samples processed sequentially per training pass
   ACT_WIDTH:
     datatype: int
-    default: 8
+    default: 16
     paramtype: vlogparam
     description: Signed activation width in bits
   ACT_FRAC:
     datatype: int
-    default: 4
+    default: 10
     paramtype: vlogparam
     description: Activation fractional bits
   WEIGHT_WIDTH:
     datatype: int
-    default: 8
+    default: 16
     paramtype: vlogparam
     description: Signed weight width in bits
   WEIGHT_FRAC:
     datatype: int
-    default: 4
+    default: 10
     paramtype: vlogparam
     description: Weight fractional bits
   GRAD_WIDTH:
     datatype: int
-    default: 12
+    default: 16
     paramtype: vlogparam
     description: Signed gradient width in bits
   GRAD_FRAC:
     datatype: int
-    default: 8
+    default: 12
     paramtype: vlogparam
     description: Gradient fractional bits
   ACC_WIDTH:
     datatype: int
-    default: 20
+    default: 38
     paramtype: vlogparam
     description: Signed accumulator width in bits
-  ACC_FRAC:
+  ACC_FRAC_FWD:
     datatype: int
-    default: 8
+    default: 20
     paramtype: vlogparam
-    description: Accumulator fractional bits
+    description: Forward accumulator fractional bits
+  ACC_FRAC_BWD:
+    datatype: int
+    default: 22
+    paramtype: vlogparam
+    description: Backward accumulator fractional bits
+  OPT_STATE_WIDTH:
+    datatype: int
+    default: 22
+    paramtype: vlogparam
+    description: Optimizer momentum state width in bits
+  OPT_STATE_FRAC:
+    datatype: int
+    default: 14
+    paramtype: vlogparam
+    description: Optimizer momentum state fractional bits
+  LOSS_WIDTH:
+    datatype: int
+    default: 16
+    paramtype: vlogparam
+    description: Scalar loss width in bits
+  LOSS_FRAC:
+    datatype: int
+    default: 10
+    paramtype: vlogparam
+    description: Scalar loss fractional bits
+  USE_BIAS:
+    datatype: int
+    default: 1
+    paramtype: vlogparam
+    description: Enable bias vectors (1=enabled, 0=disabled)
+  SCALE_2X:
+    datatype: int
+    default: 1
+    paramtype: vlogparam
+    description: MSE gradient scale factor (1=2*(pred-target), 0=pred-target)
+  LR_SHIFT:
+    datatype: int
+    default: -7
+    paramtype: vlogparam
+    description: Power-of-two learning rate exponent shift
+  MOMENTUM_SHIFT:
+    datatype: int
+    default: 1
+    paramtype: vlogparam
+    description: Power-of-two momentum decay shift
   ROUND_MODE:
     datatype: int
     default: 1
     paramtype: vlogparam
-    description: "0=FT_ROUND_NEAREST (round-half-to-even), 1=FT_ROUND_STOCHASTIC, 2=FT_ROUND_TRUNCATE"
+    description: "0=FT_ROUND_NEAREST, 1=FT_ROUND_STOCHASTIC, 2=FT_ROUND_TRUNCATE"
   SATURATE:
     datatype: int
     default: 1
     paramtype: vlogparam
     description: "1=saturating clamp, 0=two's-complement wraparound"
-  PARALLEL_MACS:
+  ADAPT_ENABLE:
     datatype: int
-    default: 4
+    default: 0
     paramtype: vlogparam
-    description: Parallel MAC lanes P per dense layer
+    description: Enable adaptive precision controller (1=enabled, 0=disabled)
+  REPLAY_DEPTH:
+    datatype: int
+    default: 16
+    paramtype: vlogparam
+    description: Circular replay buffer capacity in entries
+  SAMPLE_WIDTH:
+    datatype: int
+    default: 16
+    paramtype: vlogparam
+    description: Replay entry width in bits
+  LFSR_WIDTH:
+    datatype: int
+    default: 16
+    paramtype: vlogparam
+    description: LFSR state width in bits (8, 12, 16, 24, 32)
+  SEED:
+    datatype: int
+    default: 42405
+    paramtype: vlogparam
+    description: Non-zero root PRNG seed (default 0x0000A5A5)
 
 targets:
-  default:
-    filesets:
-      - rtl
-
-  lint:
-    default_tool: verilator
+  default: &default_target
+    description: Default board-agnostic RTL library target exposing all 16 verified ft_* modules.
     filesets:
       - rtl
     toplevel: ft_mlp_trainer
+    parameters:
+      - NUM_LAYERS
+      - IN_DIM
+      - HIDDEN_DIM
+      - OUT_DIM
+      - P
+      - BATCH_SIZE
+      - ACT_WIDTH
+      - ACT_FRAC
+      - WEIGHT_WIDTH
+      - WEIGHT_FRAC
+      - GRAD_WIDTH
+      - GRAD_FRAC
+      - ACC_WIDTH
+      - ACC_FRAC_FWD
+      - ACC_FRAC_BWD
+      - OPT_STATE_WIDTH
+      - OPT_STATE_FRAC
+      - LOSS_WIDTH
+      - LOSS_FRAC
+      - USE_BIAS
+      - SCALE_2X
+      - LR_SHIFT
+      - MOMENTUM_SHIFT
+      - ROUND_MODE
+      - SATURATE
+      - ADAPT_ENABLE
+      - REPLAY_DEPTH
+      - SAMPLE_WIDTH
+      - LFSR_WIDTH
+      - SEED
+
+  lint:
+    <<: *default_target
+    description: Verilator static lint target (-Wall) for ft_mlp_trainer and submodules.
+    default_tool: verilator
     tools:
       verilator:
         mode: lint-only
@@ -114,29 +231,25 @@ targets:
           - -Wno-DECLFILENAME
 
   sim:
+    <<: *default_target
+    description: Verilator RTL simulation build target for ft_mlp_trainer.
     default_tool: verilator
     filesets:
       - rtl
-    toplevel: ft_mlp_trainer
-    parameters:
-      - ACT_WIDTH
-      - ACT_FRAC
-      - WEIGHT_WIDTH
-      - WEIGHT_FRAC
-      - GRAD_WIDTH
-      - GRAD_FRAC
-      - ACC_WIDTH
-      - ACC_FRAC
-      - ROUND_MODE
-      - SATURATE
-      - PARALLEL_MACS
+      - sim_tb
+    tools:
+      verilator:
+        mode: cc
+        verilator_options:
+          - -Wall
+          - -Wno-DECLFILENAME
 
-  arty_a7_uart:
+  synth:
+    <<: *default_target
+    description: Optional generic synthesis metadata target (board-agnostic; override device part per board).
     default_tool: vivado
-    filesets:
-      - rtl
-      - arty_a7_uart
-    toplevel: ft_arty_a7_uart_top
     tools:
       vivado:
-        part: xc7a35ticsg324-1L
+        pnr: none
+      yosys:
+        arch: xilinx

@@ -67,8 +67,41 @@ def test_fusesoc_core_manifest_valid() -> None:
     data = yaml.safe_load("\n".join(lines[1:]))
     assert data["name"] == "fpgatrain:lib:ft_cores:0.1.0"
     assert "rtl" in data["filesets"]
-    assert "sim" in data["targets"]
-    assert "arty_a7_uart" in data["targets"]
+
+    # Verify all 16 RTL modules + ft_pkg.vh exist on disk with zero missing/board files.
+    rtl_entries = data["filesets"]["rtl"]["files"]
+    listed_paths = [
+        next(iter(item.keys())) if isinstance(item, dict) else item for item in rtl_entries
+    ]
+    assert "rtl/ft_pkg.vh" in listed_paths
+    expected_modules = [
+        "ft_lfsr",
+        "ft_stoch_round",
+        "ft_fx_mac",
+        "ft_dense_fwd",
+        "ft_relu",
+        "ft_loss_grad",
+        "ft_dense_bwd",
+        "ft_relu_grad",
+        "ft_pow2_scale",
+        "ft_momentum",
+        "ft_sgd_update",
+        "ft_precision_ctl",
+        "ft_replay_buf",
+        "ft_task_gate",
+        "ft_train_ctrl",
+        "ft_mlp_trainer",
+    ]
+    for mod in expected_modules:
+        assert f"rtl/{mod}.v" in listed_paths
+    for rel_path in listed_paths:
+        assert (ROOT / rel_path).exists(), f"Missing FuseSoC RTL source: {rel_path}"
+
+    for tgt in ("default", "lint", "sim", "synth"):
+        assert tgt in data["targets"]
+        assert data["targets"][tgt]["toplevel"] == "ft_mlp_trainer"
+    assert "arty_a7_uart" not in data["targets"]
+    assert data["targets"]["sim"]["default_tool"] == "verilator"
 
 
 def test_package_reexports_match_canonical_api() -> None:

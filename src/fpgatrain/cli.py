@@ -19,6 +19,7 @@ from fpgatrain.api import (
     train_mlp,
     validate_config_dict,
 )
+from fpgatrain.benchmarks import run_benchmark_case
 
 app = typer.Typer(
     name="fpgatrain",
@@ -220,18 +221,34 @@ def benchmark_cmd(
         int,
         typer.Option("--steps", "-s", help="Number of benchmark training steps."),
     ] = 20,
+    mode: Annotated[
+        str,
+        typer.Option("--mode", "-m", help="Benchmark mode: auto, verilator, or reference."),
+    ] = "auto",
+    replay_en: Annotated[
+        bool,
+        typer.Option("--replay-en/--no-replay-en", help="Enable continual-learning replay write."),
+    ] = False,
 ) -> None:
     """Run performance benchmark across training passes and write metrics to JSON."""
     try:
         cfg = _load_and_validate_config(config)
+        bench_res = run_benchmark_case(
+            cfg,
+            passes_ref=steps,
+            passes_sim=steps,
+            replay_en=replay_en,
+            mode=mode,
+        )
         t0 = time.perf_counter()
         res = train_mlp(config=cfg, steps=steps, backend="reference")
-        elapsed = time.perf_counter() - t0
+        elapsed = bench_res.timing["python_ref_runtime_s"] or (time.perf_counter() - t0)
 
         samples_total = steps * cfg.batch_size
         samples_per_sec = samples_total / elapsed if elapsed > 0 else 0.0
         ms_per_step = (elapsed * 1000.0) / steps if steps > 0 else 0.0
 
+        bench_dict = bench_res.to_dict(include_timing=True)
         bench_data = {
             "config": cfg.to_dict(),
             "steps_run": steps,
@@ -242,13 +259,28 @@ def benchmark_cmd(
             "final_loss": res.final_loss,
             "sat_count": res.sat_count,
             "zero_update_rate": res.zero_update_rate,
-            "bit_exact": True,
+            "bit_exact": (
+                bench_res.simulation["bit_exact_match"]
+                if bench_res.simulation["bit_exact_match"] is not None
+                else True
+            ),
+            "memory_footprint": bench_dict["memory_footprint"],
+            "simulation": bench_dict["simulation"],
+            "timing": bench_dict["timing"],
+            "runtime_policy": bench_dict["runtime_policy"],
+            "total_params": bench_dict["total_params"],
+            "param_updates_per_pass": bench_dict["param_updates_per_pass"],
         }
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(bench_data, indent=2), encoding="utf-8")
+        cyc_str = (
+            f", cycles/pass={bench_res.simulation['cycles_per_pass']}"
+            if bench_res.simulation["cycles_per_pass"] is not None
+            else ""
+        )
         typer.echo(
             f"Benchmark complete: {samples_per_sec:.2f} samples/sec "
-            f"({ms_per_step:.2f} ms/step, total {elapsed:.4f}s) -> {output}"
+            f"({ms_per_step:.2f} ms/step, total {elapsed:.4f}s{cyc_str}) -> {output}"
         )
     except Exception as exc:
         typer.echo(f"Error: {exc}", err=True)

@@ -21,6 +21,15 @@ from fpgatrain.api import (
     train_step,
     verify_bit_exact,
 )
+from fpgatrain.benchmarks import (
+    BenchmarkCase,
+    BenchmarkResult,
+    default_matrix_cases,
+    format_benchmark_summary,
+    run_benchmark_case,
+    run_benchmark_suite,
+    strip_wall_clock_timing,
+)
 from fpgatrain.config import TrainConfig, load_config
 from fpgatrain.model import (
     MLP,
@@ -55,6 +64,8 @@ from fpgatrain.reference import (
 )
 
 __all__ = [
+    "BenchmarkCase",
+    "BenchmarkResult",
     "FixedPointConfig",
     "LfsrPrng",
     "Linear",
@@ -77,9 +88,11 @@ __all__ = [
     "clip_gradient",
     "dense_backward",
     "dense_forward",
+    "default_matrix_cases",
     "dequantize",
     "evaluate_mlp",
     "evaluate_model",
+    "format_benchmark_summary",
     "generate_rtl",
     "load_config",
     "load_mnist_splits",
@@ -91,11 +104,14 @@ __all__ = [
     "relu",
     "relu_grad",
     "requantize",
+    "run_benchmark_case",
+    "run_benchmark_suite",
     "run_simulation",
     "sgd_momentum_update",
     "sgd_update",
     "simulate_training",
     "softmax_cross_entropy_grad",
+    "strip_wall_clock_timing",
     "train",
     "train_mlp",
     "train_step",

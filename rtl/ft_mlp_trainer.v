@@ -709,6 +709,18 @@ module ft_mlp_trainer #(
     wire [15:0] abs_rg0  = rg0_out_d[GRAD_WIDTH-1] ? (-rg0_out_d) : rg0_out_d;
     wire [NUM_LAYERS-1:0] eff_fmask = ADAPT_ENABLE ? pc_freeze_mask : tg_freeze_mask;
 
+    wire host_w_wr_is_l0;
+    wire host_b_wr_is_l0;
+    generate
+        if (NUM_LAYERS == 1) begin : gen_host_l0
+            assign host_w_wr_is_l0 = 1'b1;
+            assign host_b_wr_is_l0 = 1'b1;
+        end else begin : gen_host_l2
+            assign host_w_wr_is_l0 = (ctrl_dp_w_wr_addr < W0_DEPTH[W_ADDR_W-1:0]);
+            assign host_b_wr_is_l0 = (b_wr_addr < OUT0[B_ADDR_W-1:0]);
+        end
+    endgenerate
+
     integer zi;
     always @(posedge clk) begin
         if (rst) begin
@@ -827,7 +839,7 @@ module ft_mlp_trainer #(
             // Host weight & bias writes/reads when !busy
             if (ctrl_dp_w_wr_en) begin
                 w_shadow[ctrl_dp_w_wr_addr] <= $signed(ctrl_dp_w_wr_data);
-                if (ctrl_dp_w_wr_addr < W0_DEPTH[W_ADDR_W-1:0]) begin
+                if (host_w_wr_is_l0) begin
                     dp_w0_wr   <= 1'b1;
                     dp_w0_addr <= ctrl_dp_w_wr_addr[W0_ADDR_W-1:0];
                     dp_w_data  <= ctrl_dp_w_wr_data;
@@ -848,7 +860,7 @@ module ft_mlp_trainer #(
             if (!busy && (USE_BIAS != 0) && !b_err_w) begin
                 if (b_wr_en) begin
                     b_shadow[b_wr_addr] <= $signed(b_wr_data);
-                    if (b_wr_addr < OUT0[B_ADDR_W-1:0]) begin
+                    if (host_b_wr_is_l0) begin
                         dp_b0_wr   <= 1'b1;
                         dp_b0_addr <= b_wr_addr[B0_ADDR_W-1:0];
                         dp_b_data  <= b_wr_data;

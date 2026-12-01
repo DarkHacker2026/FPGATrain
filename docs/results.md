@@ -271,4 +271,12 @@ config = FixedPointConfig(act_width=16, act_frac=10, weight_width=16, weight_fra
   - `cocotb`: `ALL REQUESTED COCOTB SUITES PASSED (0 MISMATCHES)` (all 16 RTL modules)
   - `check_fixed_point_spec.py`, `check_lfsr_polynomial.py`, `check_docs.py` (15 docs), `check_licenses.py` (py=69, rtl=17): `PASS`
 
+## 15. Phase 3 (Part 2) — FuseSoC Integration & Verilator Benchmark Suite
+
+- **Status:** `PASS` (`PHASE 3 PART 2 COMPLETE`)
+- **FuseSoC Core:** `fpgatrain.core` (`fpgatrain:lib:ft_cores:0.1.0`) exposes all 16 verified RTL modules + `ft_pkg.vh`, Verilator `lint`/`sim` targets, optional board-agnostic `synth` target metadata, and zero board-specific dependencies. `generate_rtl()` emits a reproducible configuration-bound `fpgatrain.core`.
+- **RTL Verification Gap Resolved:** Fixed host weight/bias layer-0 decode truncation in `rtl/ft_mlp_trainer.v` (`NUM_LAYERS=1` with exact power-of-2 depth, e.g., `4x4=16` weights and `4` biases) via `generate` guard, eliminating Verilator `%Warning-UNSIGNED` and enabling `NUM_LAYERS=1, OUT_DIM=4` support.
+- **Benchmark Harness:** `src/fpgatrain/benchmarks.py` and `scripts/run_benchmarks.py` executed all **72** sweep combinations (`NUM_LAYERS in {1, 2}`, `BATCH_SIZE in {1, 2, 4}`, `P in {1, 2, 4}`, `USE_MOMENTUM in {0, 1}`, `REPLAY_EN in {0, 1}`) under `Verilator 5.054` and Python `3.12.3` (`16` passes each), achieving **72/72 `BitExact = PASS`** (`0` mismatches).
+  - Full data: [`artifacts/phase3/benchmark_matrix.json`](artifacts/phase3/benchmark_matrix.json) | [`artifacts/phase3/benchmark_summary.md`](artifacts/phase3/benchmark_summary.md)
+
 *(All RTL synthesis, LUT/FF/BRAM/DSP, timing, and board energy numbers remain `NOT MEASURED` / `PENDING` until Phases 3–6.)*

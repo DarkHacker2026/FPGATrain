@@ -2,7 +2,7 @@
 
 > **Disclaimer:** These are Vivado synthesis and implementation estimates. They do not constitute measured results from a programmed FPGA board.
 
-- **Vivado Version:** `NOT MEASURED (Vivado not installed/run)`
+- **Vivado Version:** `Vivado v.2025.2`
 - **Target FPGA Part:** `xc7a100tcsg324-1`
 - **Top Module:** `ft_mlp_trainer`
 - **Generic Clock Constraint:** `10.000 ns` (`100 MHz`) on `clk` (no board XDC)
@@ -18,28 +18,28 @@
 
 | Config | Status | LUTs | FF | Slice | BRAM | DSP |
 |---|---|---:|---:|---:|---:|---:|
-| `small_regression` | `PENDING` | N/A (N/A) | N/A (N/A) | N/A | N/A (N/A) | N/A (N/A) |
+| `small_regression` | `SYNTHESIZED (Vivado)` | 3228 (5.09%) | 3926 (3.10%) | N/A | 0 (0.00%) | 8 (3.33%) |
 | `mnist_scale` | `PENDING` | N/A (N/A) | N/A (N/A) | N/A | N/A (N/A) | N/A (N/A) |
 
 ## Post-Implementation Resource Estimates (`opt/place/route_design`)
 
 | Config | Status | LUTs | FF | Slice | BRAM | DSP |
 |---|---|---:|---:|---:|---:|---:|
-| `small_regression` | `PENDING` | N/A (N/A) | N/A (N/A) | N/A | N/A (N/A) | N/A (N/A) |
+| `small_regression` | `IMPLEMENTED (Vivado)` | 3174 (5.01%) | 3980 (3.14%) | 1757 | 0 (0.00%) | 8 (3.33%) |
 | `mnist_scale` | `PENDING` | N/A (N/A) | N/A (N/A) | N/A | N/A (N/A) | N/A (N/A) |
 
 ## Timing Estimates (100 MHz Generic Clock)
 
 | Config | WNS (ns) | WHS (ns) |
 |---|---:|---:|
-| `small_regression` | N/A | N/A |
+| `small_regression` | -2.250 | 0.011 |
 | `mnist_scale` | N/A | N/A |
 
 ## Power Estimates (Vivado `report_power`)
 
 | Config | Total On-Chip (W) | Dynamic (W) | Static (W) |
 |---|---:|---:|---:|
-| `small_regression` | N/A | N/A | N/A |
+| `small_regression` | 0.137 | 0.046 | 0.091 |
 | `mnist_scale` | N/A | N/A | N/A |
 
 ## Raw Report Directories

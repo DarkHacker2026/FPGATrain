@@ -70,7 +70,7 @@ set rtl_files [list \
 ]
 
 puts "INFO: Reading RTL from ${rtl_dir} for ${cfg_name} (${part}, top=${top})"
-read_verilog -sv=0 $rtl_files
+read_verilog $rtl_files
 
 # Minimal generic 100 MHz clock constraint (10.0 ns period) for timing analysis
 set xdc_tmp "${out_dir}/generic_clk.xdc"

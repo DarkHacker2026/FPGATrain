@@ -50,7 +50,7 @@ class VivadoMetrics:
 
 def _extract_util_row(text: str, label_re: str) -> tuple[str, str]:
     pattern = re.compile(
-        rf"\|\s*(?:{label_re})\s*\|\s*([0-9.]+)\s*\|\s*[0-9.]+\s*\|\s*[0-9.]+\s*\|\s*([0-9.<]+)\s*\|"
+        rf"\|\s*(?:{label_re})\s*\|\s*([0-9.]+)\s*\|\s*[0-9.]+\s*\|\s*[0-9.]+\s*\|\s*[0-9.]+\s*\|\s*([0-9.<]+)\s*\|"
     )
     m = pattern.search(text)
     if m:

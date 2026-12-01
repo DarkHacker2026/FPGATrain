@@ -62,6 +62,7 @@ from fpgatrain.reference import (
     sgd_update,
     softmax_cross_entropy_grad,
 )
+from fpgatrain.runtime import Runtime, SimulatedRuntime
 
 __all__ = [
     "BenchmarkCase",
@@ -76,7 +77,9 @@ __all__ = [
     "PrecisionSearch",
     "ReLU",
     "RngStreams",
+    "Runtime",
     "SGD",
+    "SimulatedRuntime",
     "SoftmaxCrossEntropy",
     "StepMetrics",
     "SweepCandidate",

@@ -8,7 +8,7 @@ name = "fpgatrain"
 version = "0.1.0.dev0"
 description = "Bit-exact, parameterizable, low-precision on-chip neural-network training and continual adaptation on FPGAs."
 readme = "README.md"
-license = "Apache-2.0 AND CERN-OHL-P-2.0"
+license = { text = "Apache-2.0 AND CERN-OHL-P-2.0" }
 requires-python = ">=3.10"
 authors = [
     { name = "FPGATrain Contributors" },

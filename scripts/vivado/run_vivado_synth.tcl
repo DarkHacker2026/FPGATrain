@@ -51,6 +51,7 @@ set generics [list \
 ]
 
 set rtl_files [list \
+    "${rtl_dir}/ft_sync_ram.v" \
     "${rtl_dir}/ft_lfsr.v" \
     "${rtl_dir}/ft_stoch_round.v" \
     "${rtl_dir}/ft_fx_mac.v" \
@@ -79,7 +80,7 @@ puts $fp "create_clock -period 10.000 -name sys_clk \[get_ports clk\]"
 close $fp
 read_xdc $xdc_tmp
 
-synth_design -top $top -part $part -include_dirs $rtl_dir -generic $generics
+synth_design -top $top -part $part -include_dirs $rtl_dir -generic $generics -mode out_of_context
 
 write_checkpoint -force "${out_dir}/post_synth.dcp"
 report_utilization -file "${out_dir}/synth_utilization.rpt"

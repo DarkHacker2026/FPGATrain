@@ -27,7 +27,12 @@ module ft_dense_fwd #(
     parameter USE_BIAS     = 1,
     parameter ROUND_MODE   = 1,
     parameter SATURATE     = 1,
-    parameter LFSR_WIDTH   = 16
+    parameter LFSR_WIDTH   = 16,
+    parameter MEMORY_BANK_COUNT = 8,
+    parameter MEMORY_BANK_DEPTH = 16384,
+    /* verilator lint_off UNUSEDPARAM */
+    parameter MEMORY_BANK_WIDTH = WEIGHT_WIDTH
+    /* verilator lint_on UNUSEDPARAM */
 ) (
     input  wire                                                        clk,
     input  wire                                                        rst,
@@ -113,47 +118,128 @@ module ft_dense_fwd #(
     reg [B_ADDR_WIDTH-1:0] out_idx;
     reg [TILE_IDX_W-1:0]   tile_idx;
 
-    localparam integer W_NBANKS     = (DEPTH_W > 16384) ? 8 : 1;
-    localparam integer W_BANK_DEPTH = (W_NBANKS > 1) ? ((DEPTH_W + 7) / 8) : DEPTH_W;
+    localparam integer W_NBANKS     = (DEPTH_W > MEMORY_BANK_DEPTH || P > 1) ? MEMORY_BANK_COUNT : 1;
+    localparam integer W_BANK_DEPTH = (W_NBANKS > 1) ? ((DEPTH_W + W_NBANKS - 1) / W_NBANKS) : DEPTH_W;
     localparam integer W_BADDR_W    = (W_BANK_DEPTH <= 1) ? 1 : $clog2(W_BANK_DEPTH);
+    localparam integer W_BANK_SEL_W = (W_NBANKS <= 1) ? 1 : $clog2(W_NBANKS);
 
     reg signed [ACT_WIDTH-1:0]    act_mem  [0:IN_DIM-1];
-    reg signed [WEIGHT_WIDTH-1:0] w_mem_b0 [0:W_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0] w_mem_b1 [0:W_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0] w_mem_b2 [0:W_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0] w_mem_b3 [0:W_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0] w_mem_b4 [0:W_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0] w_mem_b5 [0:W_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0] w_mem_b6 [0:W_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0] w_mem_b7 [0:W_BANK_DEPTH-1];
     reg signed [WEIGHT_WIDTH-1:0] b_mem    [0:OUT_DIM-1];
     reg signed [ACC_WIDTH-1:0]    acc_mem  [0:OUT_DIM-1];
     reg                           sat_mem  [0:OUT_DIM-1];
 
-    function signed [WEIGHT_WIDTH-1:0] read_w_bank;
-        input [ADDR_WIDTH-1:0] addr;
-        reg [W_BADDR_W-1:0] baddr;
-        begin
+    reg  [W_NBANKS-1:0]           w_bank_we;
+    reg  [W_BADDR_W-1:0]          w_bank_waddr;
+    reg  [W_NBANKS-1:0]           w_bank_re;
+    reg  [W_BADDR_W-1:0]          w_bank_raddr [0:W_NBANKS-1];
+    wire [WEIGHT_WIDTH-1:0]       w_bank_rdata [0:W_NBANKS-1];
+    reg  [W_BANK_SEL_W-1:0]       w_rd_bank_q  [0:P-1];
+    reg  [W_BANK_SEL_W-1:0]       w_host_bank_q;
+
+    genvar gb;
+    generate
+        for (gb = 0; gb < W_NBANKS; gb = gb + 1) begin : gen_w_bank
+            ft_sync_ram #(
+                .DATA_WIDTH (WEIGHT_WIDTH),
+                .DEPTH      (W_BANK_DEPTH),
+                .ADDR_WIDTH (W_BADDR_W)
+            ) u_w_ram (
+                .clk     (clk),
+                .we      (w_bank_we[gb]),
+                .wr_addr (w_bank_waddr),
+                .wr_data (w_wr_data),
+                .re      (w_bank_re[gb]),
+                .rd_addr (w_bank_raddr[gb]),
+                .rd_data (w_bank_rdata[gb])
+            );
+        end
+    endgenerate
+
+    // Synchronous-read banked weight memory control
+    integer wb_i, wk_i;
+    reg [ADDR_WIDTH-1:0] w_next_idx;
+    reg [B_ADDR_WIDTH-1:0] next_out_idx;
+    reg [TILE_IDX_W-1:0]   next_tile_idx;
+
+    always @(*) begin
+        w_bank_we     = {W_NBANKS{1'b0}};
+        w_bank_waddr  = {W_BADDR_W{1'b0}};
+        w_bank_re     = {W_NBANKS{1'b0}};
+        next_out_idx  = {B_ADDR_WIDTH{1'b0}};
+        next_tile_idx = {TILE_IDX_W{1'b0}};
+        w_next_idx    = {ADDR_WIDTH{1'b0}};
+        for (wb_i = 0; wb_i < W_NBANKS; wb_i = wb_i + 1) begin
+            w_bank_raddr[wb_i] = {W_BADDR_W{1'b0}};
+        end
+
+        if (!busy && w_wr_en) begin
             if (W_NBANKS == 1) begin
-                read_w_bank = w_mem_b0[addr[W_BADDR_W-1:0]];
+                w_bank_we[0] = 1'b1;
+                w_bank_waddr = w_wr_addr[W_BADDR_W-1:0];
             end else begin
                 /* verilator lint_off SELRANGE */
                 /* verilator lint_off WIDTHTRUNC */
                 /* verilator lint_off WIDTHEXPAND */
-                baddr = addr[ADDR_WIDTH-1:3];
-                case (addr[2:0])
-                    3'd0: read_w_bank = w_mem_b0[baddr];
-                    3'd1: read_w_bank = w_mem_b1[baddr];
-                    3'd2: read_w_bank = w_mem_b2[baddr];
-                    3'd3: read_w_bank = w_mem_b3[baddr];
-                    3'd4: read_w_bank = w_mem_b4[baddr];
-                    3'd5: read_w_bank = w_mem_b5[baddr];
-                    3'd6: read_w_bank = w_mem_b6[baddr];
-                    default: read_w_bank = w_mem_b7[baddr];
-                endcase
+                w_bank_we[w_wr_addr[W_BANK_SEL_W-1:0]] = 1'b1;
+                w_bank_waddr = w_wr_addr[ADDR_WIDTH-1:W_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
+                /* verilator lint_on SELRANGE */
             end
         end
-    endfunction
+
+        if (!busy && w_rd_en && !w_wr_en) begin
+            if (W_NBANKS == 1) begin
+                w_bank_re[0]    = 1'b1;
+                w_bank_raddr[0] = w_rd_addr[W_BADDR_W-1:0];
+            end else begin
+                /* verilator lint_off SELRANGE */
+                /* verilator lint_off WIDTHTRUNC */
+                /* verilator lint_off WIDTHEXPAND */
+                w_bank_re[w_rd_addr[W_BANK_SEL_W-1:0]]    = 1'b1;
+                w_bank_raddr[w_rd_addr[W_BANK_SEL_W-1:0]] = w_rd_addr[ADDR_WIDTH-1:W_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
+                /* verilator lint_on SELRANGE */
+            end
+        end else begin
+            next_out_idx  = out_idx;
+            next_tile_idx = tile_idx;
+            if (state == ST_IDLE || state == ST_LOAD) begin
+                next_out_idx  = {B_ADDR_WIDTH{1'b0}};
+                next_tile_idx = {TILE_IDX_W{1'b0}};
+            end else if (state == ST_OUT) begin
+                next_out_idx  = out_idx + {{(B_ADDR_WIDTH-1){1'b0}}, 1'b1};
+                next_tile_idx = {TILE_IDX_W{1'b0}};
+            end else if (state == ST_MAC) begin
+                next_tile_idx = tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+            end
+            for (wk_i = 0; wk_i < P; wk_i = wk_i + 1) begin
+                if (($unsigned(next_tile_idx) * P + wk_i) < IN_DIM) begin
+                    /* verilator lint_off WIDTHTRUNC */
+                    w_next_idx = ($unsigned(next_out_idx) * IN_DIM) + ($unsigned(next_tile_idx) * P) + wk_i;
+                    /* verilator lint_on WIDTHTRUNC */
+                    if (W_NBANKS == 1) begin
+                        w_bank_re[0]    = 1'b1;
+                        w_bank_raddr[0] = w_next_idx[W_BADDR_W-1:0];
+                    end else begin
+                        /* verilator lint_off SELRANGE */
+                        /* verilator lint_off WIDTHTRUNC */
+                        /* verilator lint_off WIDTHEXPAND */
+                        w_bank_re[w_next_idx[W_BANK_SEL_W-1:0]]    = 1'b1;
+                        w_bank_raddr[w_next_idx[W_BANK_SEL_W-1:0]] = w_next_idx[ADDR_WIDTH-1:W_BANK_SEL_W];
+                        /* verilator lint_on WIDTHEXPAND */
+                        /* verilator lint_on WIDTHTRUNC */
+                        /* verilator lint_on SELRANGE */
+                    end
+                end
+            end
+        end
+    end
+
+    always @(*) begin
+        w_rd_data = (W_NBANKS == 1) ? w_bank_rdata[0] : w_bank_rdata[w_host_bank_q];
+    end
 
     reg signed [ACC_WIDTH-1:0] acc_reg;
     reg                        sat_sticky;
@@ -248,7 +334,7 @@ module ft_dense_fwd #(
             if (idx_a < IN_DIM) begin
                 idx_w = ($unsigned(out_idx) * IN_DIM) + idx_a;
                 a_op  = act_mem[idx_a];
-                w_op  = read_w_bank(idx_w[ADDR_WIDTH-1:0]);
+                w_op  = $signed(w_bank_rdata[w_rd_bank_q[k]]);
                 prod_k = a_op * w_op;
 
                 if (SHIFT_R_MAC == 0) begin
@@ -369,7 +455,6 @@ module ft_dense_fwd #(
             sat_sticky   <= 1'b0;
             req_in_valid <= 1'b0;
             req_in_data  <= {ACC_WIDTH{1'b0}};
-            w_rd_data    <= {WEIGHT_WIDTH{1'b0}};
             for (init_i = 0; init_i < OUT_DIM; init_i = init_i + 1) begin
                 acc_mem[init_i] <= {ACC_WIDTH{1'b0}};
                 sat_mem[init_i] <= 1'b0;
@@ -377,32 +462,25 @@ module ft_dense_fwd #(
         end else begin
             req_in_valid <= 1'b0;
 
+            // Track bank select for 1-cycle synchronous read
+            for (wk_i = 0; wk_i < P; wk_i = wk_i + 1) begin
+                if (($unsigned(next_tile_idx) * P + wk_i) < IN_DIM) begin : blk_rd_bank
+                    /* verilator lint_off UNUSEDSIGNAL */
+                    reg [ADDR_WIDTH-1:0] w_next_idx_q;
+                    /* verilator lint_on UNUSEDSIGNAL */
+                    /* verilator lint_off WIDTHTRUNC */
+                    /* verilator lint_off BLKSEQ */
+                    w_next_idx_q = ($unsigned(next_out_idx) * IN_DIM) + ($unsigned(next_tile_idx) * P) + wk_i;
+                    /* verilator lint_on BLKSEQ */
+                    /* verilator lint_on WIDTHTRUNC */
+                    w_rd_bank_q[wk_i] <= (W_NBANKS == 1) ? {W_BANK_SEL_W{1'b0}} : w_next_idx_q[W_BANK_SEL_W-1:0];
+                end
+            end
+
             // Host weight/bias writes and 1-cycle registered readback only when !busy
             if (!busy) begin
-                if (w_wr_en) begin
-                    if (W_NBANKS == 1) begin
-                        w_mem_b0[w_wr_addr[W_BADDR_W-1:0]] <= $signed(w_wr_data);
-                    end else begin
-                        /* verilator lint_off SELRANGE */
-                        /* verilator lint_off WIDTHTRUNC */
-                        /* verilator lint_off WIDTHEXPAND */
-                        case (w_wr_addr[2:0])
-                            3'd0: w_mem_b0[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
-                            3'd1: w_mem_b1[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
-                            3'd2: w_mem_b2[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
-                            3'd3: w_mem_b3[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
-                            3'd4: w_mem_b4[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
-                            3'd5: w_mem_b5[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
-                            3'd6: w_mem_b6[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
-                            default: w_mem_b7[w_wr_addr[ADDR_WIDTH-1:3]] <= $signed(w_wr_data);
-                        endcase
-                        /* verilator lint_on WIDTHEXPAND */
-                        /* verilator lint_on WIDTHTRUNC */
-                        /* verilator lint_on SELRANGE */
-                    end
-                end
                 if (w_rd_en && !w_wr_en) begin
-                    w_rd_data <= read_w_bank(w_rd_addr);
+                    w_host_bank_q <= (W_NBANKS == 1) ? {W_BANK_SEL_W{1'b0}} : w_rd_addr[W_BANK_SEL_W-1:0];
                 end
                 if (b_wr_en && (USE_BIAS != 0)) begin
                     b_mem[b_wr_addr] <= $signed(b_wr_data);

@@ -43,7 +43,14 @@ module ft_mlp_trainer #(
     parameter REPLAY_DEPTH    = 16,
     parameter SAMPLE_WIDTH    = 16,
     parameter LFSR_WIDTH      = 16,
-    parameter [31:0] SEED     = 32'h0000A5A5
+    parameter [31:0] SEED     = 32'h0000A5A5,
+    /* verilator lint_off UNUSEDPARAM */
+    parameter MEMORY_BANK_COUNT = 8,
+    parameter MEMORY_BANK_DEPTH = 16384,
+    parameter MEMORY_BANK_WIDTH = WEIGHT_WIDTH,
+    parameter EXT_MEM_ENABLE    = 0,
+    /* verilator lint_on UNUSEDPARAM */
+    parameter EXT_ADDR_WIDTH    = 32
 ) (
     input  wire                                clk,
     input  wire                                rst,
@@ -113,8 +120,28 @@ module ft_mlp_trainer #(
     output wire                                opt_sat_flag,
     output wire                                replay_full_flag,
     output wire                                policy_changed,
-    output wire                                error
+    output wire                                error,
+
+    // Optional external-memory port abstraction (active when EXT_MEM_ENABLE=1)
+    output wire                                ext_mem_rd_req_valid,
+    /* verilator lint_off UNUSEDSIGNAL */
+    input  wire                                ext_mem_rd_req_ready,
+    output wire [EXT_ADDR_WIDTH-1:0]           ext_mem_rd_addr,
+    input  wire [MEMORY_BANK_WIDTH-1:0]        ext_mem_rd_data,
+    input  wire                                ext_mem_rd_valid,
+    output wire                                ext_mem_wr_req_valid,
+    input  wire                                ext_mem_wr_req_ready,
+    /* verilator lint_on UNUSEDSIGNAL */
+    output wire [EXT_ADDR_WIDTH-1:0]           ext_mem_wr_addr,
+    output wire [MEMORY_BANK_WIDTH-1:0]        ext_mem_wr_data
 );
+
+    // Tie off external-memory outputs when EXT_MEM_ENABLE == 0
+    assign ext_mem_rd_req_valid = 1'b0;
+    assign ext_mem_rd_addr      = {EXT_ADDR_WIDTH{1'b0}};
+    assign ext_mem_wr_req_valid = 1'b0;
+    assign ext_mem_wr_addr      = {EXT_ADDR_WIDTH{1'b0}};
+    assign ext_mem_wr_data      = {MEMORY_BANK_WIDTH{1'b0}};
 
     localparam integer OUT0         = (NUM_LAYERS == 2) ? HIDDEN_DIM : OUT_DIM;
     localparam integer W0_DEPTH     = OUT0 * IN_DIM;

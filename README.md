@@ -97,30 +97,7 @@ Selected points from the 72-configuration sweep ([full table](docs/artifacts/pha
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph SW["Python Toolkit (src/fpgatrain)"]
-        direction TB
-        API["Public API & CLI"]
-        RT["SimulatedRuntime\n(python | verilator)"]
-        REF["Bit-Exact Reference\n(MlpTrainerRef)"]
-        BENCH["Benchmark Harness"]
-        API --> RT
-        BENCH --> REF
-    end
-
-    subgraph HW["Verilog-2001 RTL (ft_mlp_trainer)"]
-        direction TB
-        CTRL["Control & Continual\n(ctrl, task_gate, prec_ctl, replay)"]
-        DP["Training Datapath\n(fwd, relu, loss, bwd, opt)"]
-        RNG["PRNG & Rounding\n(ft_lfsr, ft_stoch_round)"]
-        CTRL --- DP --- RNG
-    end
-
-    RT -->|"backend='python'"| REF
-    RT -->|"backend='verilator'"| HW
-    BENCH -->|"cycles & bit-exact"| HW
-```
+![FPGATrain Architecture](docs/architecture.svg)
 
 ---
 

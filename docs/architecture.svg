@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 320" width="880" height="320" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="880" height="320" rx="12" fill="#0f172a"/>
+
+  <!-- Left Panel: Python Toolkit -->
+  <rect x="24" y="24" width="380" height="272" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="42" y="50" fill="#38bdf8" font-size="13" font-weight="700" letter-spacing="0.5">PYTHON TOOLKIT (src/fpgatrain)</text>
+
+  <!-- Python Nodes -->
+  <rect x="44" y="70" width="150" height="52" rx="7" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="119" y="93" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">Public API &amp; CLI</text>
+  <text x="119" y="110" text-anchor="middle" fill="#94a3b8" font-size="11">api.py  •  cli.py</text>
+
+  <rect x="234" y="70" width="150" height="52" rx="7" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="309" y="93" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">SimulatedRuntime</text>
+  <text x="309" y="110" text-anchor="middle" fill="#94a3b8" font-size="11">python  |  verilator</text>
+
+  <rect x="234" y="152" width="150" height="54" rx="7" fill="#0f172a" stroke="#64748b" stroke-width="1.2"/>
+  <text x="309" y="176" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">Bit-Exact Reference</text>
+  <text x="309" y="193" text-anchor="middle" fill="#94a3b8" font-size="11">MlpTrainerRef (int)</text>
+
+  <rect x="44" y="226" width="150" height="50" rx="7" fill="#0f172a" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="119" y="248" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">Benchmark Harness</text>
+  <text x="119" y="265" text-anchor="middle" fill="#94a3b8" font-size="11">72-config sweep</text>
+
+  <!-- Internal Python Arrows -->
+  <line x1="194" y1="96" x2="230" y2="96" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+  <line x1="309" y1="122" x2="309" y2="148" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+  <line x1="194" y1="245" x2="230" y2="195" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Right Panel: Verilog-2001 RTL -->
+  <rect x="476" y="24" width="380" height="272" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.5"/>
+  <text x="494" y="50" fill="#34d399" font-size="13" font-weight="700" letter-spacing="0.5">VERILOG-2001 RTL (ft_mlp_trainer)</text>
+
+  <!-- RTL Nodes -->
+  <rect x="496" y="70" width="340" height="52" rx="7" fill="#0f172a" stroke="#34d399" stroke-width="1.2"/>
+  <text x="666" y="93" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">Control &amp; Continual Learning</text>
+  <text x="666" y="110" text-anchor="middle" fill="#94a3b8" font-size="11">ft_train_ctrl  •  ft_task_gate  •  ft_precision_ctl  •  ft_replay_buf</text>
+
+  <rect x="496" y="146" width="340" height="56" rx="7" fill="#0f172a" stroke="#34d399" stroke-width="1.2"/>
+  <text x="666" y="170" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">Training Datapath (P-Lane Parallel)</text>
+  <text x="666" y="188" text-anchor="middle" fill="#94a3b8" font-size="11">ft_dense_fwd  •  ft_relu  •  ft_loss_grad  •  ft_dense_bwd  •  ft_sgd_update</text>
+
+  <rect x="496" y="224" width="340" height="52" rx="7" fill="#0f172a" stroke="#64748b" stroke-width="1.2"/>
+  <text x="666" y="247" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="600">PRNG &amp; Stochastic Rounding</text>
+  <text x="666" y="264" text-anchor="middle" fill="#94a3b8" font-size="11">ft_lfsr (8 isolated streams)  •  ft_stoch_round  •  ft_pow2_scale</text>
+
+  <!-- Cross-Panel Connections -->
+  <line x1="384" y1="96" x2="492" y2="96" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+  <rect x="405" y="79" width="70" height="16" rx="4" fill="#0f172a"/>
+  <text x="440" y="90" text-anchor="middle" fill="#34d399" font-size="10" font-weight="600">verilator</text>
+
+  <path d="M 194 256 L 440 256 L 440 174 L 492 174" fill="none" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <rect x="400" y="205" width="80" height="16" rx="4" fill="#0f172a"/>
+  <text x="440" y="216" text-anchor="middle" fill="#a78bfa" font-size="10" font-weight="600">0-mismatch</text>
+</svg>

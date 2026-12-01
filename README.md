@@ -98,35 +98,28 @@ Selected points from the 72-configuration sweep ([full table](docs/artifacts/pha
 ## Architecture
 
 ```mermaid
-flowchart TB
+flowchart LR
     subgraph SW["Python Toolkit (src/fpgatrain)"]
-        API["Public API & CLI (api.py, cli.py)"]
-        RT["Runtime Abstraction (SimulatedRuntime: python | verilator)"]
-        REF["Bit-Exact Reference (MlpTrainerRef, fixed_point, stochastic)"]
-        BENCH["Benchmark Harness (benchmarks.py)"]
+        direction TB
+        API["Public API & CLI"]
+        RT["SimulatedRuntime\n(python | verilator)"]
+        REF["Bit-Exact Reference\n(MlpTrainerRef)"]
+        BENCH["Benchmark Harness"]
+        API --> RT
+        BENCH --> REF
     end
 
-    subgraph HW["Verilog-2001 RTL (rtl/ & fpgatrain.core)"]
-        TOP["ft_mlp_trainer"]
-        CTRL["ft_train_ctrl + ft_task_gate + ft_precision_ctl + ft_replay_buf"]
-        FWD["ft_dense_fwd (P lanes) + ft_relu + ft_fx_mac"]
-        LOSS["ft_loss_grad"]
-        BWD["ft_dense_bwd (P lanes) + ft_relu_grad"]
-        OPT["ft_momentum + ft_sgd_update + ft_pow2_scale"]
-        RNG["ft_lfsr + ft_stoch_round"]
+    subgraph HW["Verilog-2001 RTL (ft_mlp_trainer)"]
+        direction TB
+        CTRL["Control & Continual\n(ctrl, task_gate, prec_ctl, replay)"]
+        DP["Training Datapath\n(fwd, relu, loss, bwd, opt)"]
+        RNG["PRNG & Rounding\n(ft_lfsr, ft_stoch_round)"]
+        CTRL --- DP --- RNG
     end
 
-    API --> RT
     RT -->|"backend='python'"| REF
-    RT -->|"backend='verilator'"| TOP
-    BENCH --> REF
-    BENCH --> TOP
-    TOP --> CTRL
-    TOP --> FWD
-    TOP --> LOSS
-    TOP --> BWD
-    TOP --> OPT
-    TOP --> RNG
+    RT -->|"backend='verilator'"| HW
+    BENCH -->|"cycles & bit-exact"| HW
 ```
 
 ---

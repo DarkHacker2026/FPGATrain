@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 PYTHON ?= python
 
-.PHONY: help install lint test cocotb verify check-specs check-docs check-licenses fusesoc-check build-pkg clean
+.PHONY: help install lint test cocotb verify check-specs check-docs check-licenses check-rtl-sync fusesoc-check build-pkg clean
 
 help:
 	@echo "FPGATrain developer targets:"
@@ -30,7 +30,10 @@ test:
 cocotb:
 	PYTHONPATH=src $(PYTHON) scripts/run_cocotb.py --sim verilator --all
 
-verify: lint test cocotb check-specs check-docs check-licenses
+verify: lint test cocotb check-specs check-docs check-licenses check-rtl-sync
+
+check-rtl-sync:
+	$(PYTHON) scripts/sync_rtl.py --check
 
 check-specs:
 	$(PYTHON) scripts/check_fixed_point_spec.py

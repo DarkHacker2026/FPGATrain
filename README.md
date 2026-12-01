@@ -57,7 +57,7 @@ with SimulatedRuntime(cfg, backend="python") as rt:  # or backend="verilator"
 
 ```text
 $ fpgatrain --version
-fpgatrain 0.1.0.dev0
+fpgatrain 0.1.0rc1
 
 $ fpgatrain train --config examples/small_mlp.json --output results.json --steps 5
 Training complete: steps=5 final_loss=0.000000 sat_count=0 zero_upd_rate=0.0000 -> results.json

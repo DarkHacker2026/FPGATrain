@@ -153,3 +153,7 @@ All significant architecture, numerical, API, licensing, verification, and tooli
 - **Decision:** Implement `Runtime` ABC and `SimulatedRuntime` in `src/fpgatrain/runtime.py` supporting `backend="python"` (default, wrapping `MlpTrainerRef`) and `backend="verilator"` (persistent interactive `Vft_mlp_trainer` simulation subprocess), while raising `NotImplementedError` for `backend="fpga"` in v0.1.
 - **Rationale:** Provides a clean, board-independent host abstraction (`load_weights`, `load_biases`, `train`, `predict`, `reset`, `close`) that preserves deterministic seeds/LFSR ordering and enables fast 1,000+ randomized end-to-end comparisons against Verilator RTL.
 
+### D-033: Reproducible Non-Interactive Vivado Synthesis & Implementation Flow
+- **Decision:** Add `scripts/vivado/run_vivado_synth.tcl`, `scripts/vivado/run_vivado_impl.tcl`, and `scripts/vivado/collect_reports.py` targeting `xc7a100tcsg324-1` (configurable) for `small_regression` (`4->4->3`) and `mnist_scale` (`784->128->10`) using a minimal generic `100 MHz` (`10.000 ns`) clock constraint and zero board-specific IP or programming steps.
+- **Rationale:** Keeps hardware synthesis reproducible from a clean checkout without requiring a physical board, strictly separates Vivado synthesis/implementation estimates from measured board performance, and never fabricates results when Vivado is absent.
+

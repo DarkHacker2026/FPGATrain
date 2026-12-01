@@ -126,6 +126,14 @@ fusesoc --cores-root . run --target=sim fpgatrain:lib:ft_cores
 
 ---
 
+## Vivado synthesis results
+
+- **Target FPGA Family:** AMD Artix-7 (`xc7a100tcsg324-1`, configurable via Tcl arguments)
+- **Status:** `PENDING` (Vivado is not installed in the CI/Docker environment; run [`scripts/vivado/README.md`](scripts/vivado/README.md) locally to populate `reports/vivado/` and regenerate [`docs/vivado_results.md`](docs/vivado_results.md))
+- **Note:** FPGA board deployment and programming are optional future work.
+
+---
+
 ## Roadmap & Community
 
 - **Roadmap:** See [`docs/roadmap.md`](docs/roadmap.md) for v0.1 through Phase 4+ FPGA hardware runtime & board synthesis milestones.

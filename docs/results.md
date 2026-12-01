@@ -279,4 +279,10 @@ config = FixedPointConfig(act_width=16, act_frac=10, weight_width=16, weight_fra
 - **Benchmark Harness:** `src/fpgatrain/benchmarks.py` and `scripts/run_benchmarks.py` executed all **72** sweep combinations (`NUM_LAYERS in {1, 2}`, `BATCH_SIZE in {1, 2, 4}`, `P in {1, 2, 4}`, `USE_MOMENTUM in {0, 1}`, `REPLAY_EN in {0, 1}`) under `Verilator 5.054` and Python `3.12.3` (`16` passes each), achieving **72/72 `BitExact = PASS`** (`0` mismatches).
   - Full data: [`artifacts/phase3/benchmark_matrix.json`](artifacts/phase3/benchmark_matrix.json) | [`artifacts/phase3/benchmark_summary.md`](artifacts/phase3/benchmark_summary.md)
 
+## 16. Phase 3 — AMD Vivado Synthesis & Implementation Flow
+
+- **Status:** `PENDING` (Vivado not installed in this environment; reproducible Tcl flow and report collector added under `scripts/vivado/`)
+- **Target Part:** `xc7a100tcsg324-1` (`ft_mlp_trainer`, `small_regression` and `mnist_scale`)
+- **Summary & Disclaimer:** [`vivado_results.md`](vivado_results.md)
+
 *(All RTL synthesis, LUT/FF/BRAM/DSP, timing, and board energy numbers remain `NOT MEASURED` / `PENDING` until Phases 3–6.)*

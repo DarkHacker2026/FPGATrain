@@ -174,8 +174,8 @@ module ft_mlp_trainer #(
     // Shadow memories for host readback and momentum/weight updates
     // Partitioned into 8 banks when TOTAL_W > 16384 for BRAM inference.
     // -------------------------------------------------------------------------
-    localparam integer TW_NBANKS     = (TOTAL_W > MEMORY_BANK_DEPTH) ? MEMORY_BANK_COUNT : 1;
-    localparam integer TW_BANK_DEPTH = (TW_NBANKS > 1) ? ((TOTAL_W + TW_NBANKS - 1) / TW_NBANKS) : TOTAL_W;
+    localparam integer TW_BANK_DEPTH = (TOTAL_W > 4096) ? 4096 : TOTAL_W;
+    localparam integer TW_NBANKS     = (TOTAL_W > 4096) ? ((TOTAL_W + 4095) / 4096) : 1;
     localparam integer TW_BADDR_W    = (TW_BANK_DEPTH <= 1) ? 1 : $clog2(TW_BANK_DEPTH);
     localparam integer TW_BANK_SEL_W = (TW_NBANKS <= 1) ? 1 : $clog2(TW_NBANKS);
 
@@ -297,10 +297,12 @@ module ft_mlp_trainer #(
                 w_sh_we[0] = 1'b1;
                 w_sh_waddr = a_wsh_c[TW_BADDR_W-1:0];
             end else begin
+                /* verilator lint_off WIDTHTRUNC */
                 /* verilator lint_off WIDTHEXPAND */
-                w_sh_we[a_wsh_c[TW_BANK_SEL_W-1:0]] = 1'b1;
-                w_sh_waddr = a_wsh_c[W_ADDR_W-1:TW_BANK_SEL_W];
+                w_sh_we[a_wsh_c >> TW_BADDR_W] = 1'b1;
+                w_sh_waddr = a_wsh_c[TW_BADDR_W-1:0];
                 /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
             end
         end
 
@@ -310,10 +312,12 @@ module ft_mlp_trainer #(
                 w_sh_re[0] = 1'b1;
                 w_sh_raddr = ctrl_dp_w_rd_addr[TW_BADDR_W-1:0];
             end else begin
+                /* verilator lint_off WIDTHTRUNC */
                 /* verilator lint_off WIDTHEXPAND */
-                w_sh_re[ctrl_dp_w_rd_addr[TW_BANK_SEL_W-1:0]] = 1'b1;
-                w_sh_raddr = ctrl_dp_w_rd_addr[W_ADDR_W-1:TW_BANK_SEL_W];
+                w_sh_re[ctrl_dp_w_rd_addr >> TW_BADDR_W] = 1'b1;
+                w_sh_raddr = ctrl_dp_w_rd_addr[TW_BADDR_W-1:0];
                 /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
             end
         end else if (f0_ext_w_re) begin
             if (TW_NBANKS == 1) begin
@@ -322,20 +326,24 @@ module ft_mlp_trainer #(
                 w_sh_raddr = {TW_BADDR_W{1'b0}} | f0_ext_w_raddr;
                 /* verilator lint_on WIDTHEXPAND */
             end else begin
+                /* verilator lint_off WIDTHTRUNC */
                 /* verilator lint_off WIDTHEXPAND */
-                w_sh_re[f0_ext_w_raddr[TW_BANK_SEL_W-1:0]] = 1'b1;
-                w_sh_raddr = f0_ext_w_raddr[W0_ADDR_W-1:TW_BANK_SEL_W];
+                w_sh_re[f0_ext_w_raddr >> TW_BADDR_W] = 1'b1;
+                w_sh_raddr = {TW_BADDR_W{1'b0}} | f0_ext_w_raddr;
                 /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
             end
         end else if ((dp_state == DP_OPT && !dp_sub_wait && !dp_ram_wait && !dp_phase_b) || (dp_state == DP_BWD0 && b0_wg_v && b0_wg_r)) begin
             if (TW_NBANKS == 1) begin
                 w_sh_re[0] = 1'b1;
                 w_sh_raddr = (dp_state == DP_BWD0) ? dp_wg_idx[TW_BADDR_W-1:0] : opt_idx[TW_BADDR_W-1:0];
             end else begin
+                /* verilator lint_off WIDTHTRUNC */
                 /* verilator lint_off WIDTHEXPAND */
-                w_sh_re[(dp_state == DP_BWD0) ? dp_wg_idx[TW_BANK_SEL_W-1:0] : opt_idx[TW_BANK_SEL_W-1:0]] = 1'b1;
-                w_sh_raddr = (dp_state == DP_BWD0) ? dp_wg_idx[W_ADDR_W-1:TW_BANK_SEL_W] : opt_idx[W_ADDR_W-1:TW_BANK_SEL_W];
+                w_sh_re[(dp_state == DP_BWD0) ? (dp_wg_idx >> TW_BADDR_W) : (opt_idx >> TW_BADDR_W)] = 1'b1;
+                w_sh_raddr = (dp_state == DP_BWD0) ? dp_wg_idx[TW_BADDR_W-1:0] : opt_idx[TW_BADDR_W-1:0];
                 /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
             end
         end else if (b0_ext_w_re) begin
             if (TW_NBANKS == 1) begin
@@ -344,10 +352,12 @@ module ft_mlp_trainer #(
                 w_sh_raddr = {TW_BADDR_W{1'b0}} | b0_ext_w_raddr;
                 /* verilator lint_on WIDTHEXPAND */
             end else begin
+                /* verilator lint_off WIDTHTRUNC */
                 /* verilator lint_off WIDTHEXPAND */
-                w_sh_re[b0_ext_w_raddr[TW_BANK_SEL_W-1:0]] = 1'b1;
-                w_sh_raddr = b0_ext_w_raddr[W0_ADDR_W-1:TW_BANK_SEL_W];
+                w_sh_re[b0_ext_w_raddr >> TW_BADDR_W] = 1'b1;
+                w_sh_raddr = {TW_BADDR_W{1'b0}} | b0_ext_w_raddr;
                 /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
             end
         end
 
@@ -358,10 +368,12 @@ module ft_mlp_trainer #(
                 vw_we[0] = 1'b1;
                 vw_waddr = (dp_state == DP_BWD0) ? dp_wg_idx[TW_BADDR_W-1:0] : opt_idx[TW_BADDR_W-1:0];
             end else begin
+                /* verilator lint_off WIDTHTRUNC */
                 /* verilator lint_off WIDTHEXPAND */
-                vw_we[(dp_state == DP_BWD0) ? dp_wg_idx[TW_BANK_SEL_W-1:0] : opt_idx[TW_BANK_SEL_W-1:0]] = 1'b1;
-                vw_waddr = (dp_state == DP_BWD0) ? dp_wg_idx[W_ADDR_W-1:TW_BANK_SEL_W] : opt_idx[W_ADDR_W-1:TW_BANK_SEL_W];
+                vw_we[(dp_state == DP_BWD0) ? (dp_wg_idx >> TW_BADDR_W) : (opt_idx >> TW_BADDR_W)] = 1'b1;
+                vw_waddr = (dp_state == DP_BWD0) ? dp_wg_idx[TW_BADDR_W-1:0] : opt_idx[TW_BADDR_W-1:0];
                 /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
             end
         end else if (vw_clr_active) begin
             vw_wdata = {OPT_STATE_WIDTH{1'b0}};
@@ -369,10 +381,12 @@ module ft_mlp_trainer #(
                 vw_we[0] = 1'b1;
                 vw_waddr = vw_clr_addr[TW_BADDR_W-1:0];
             end else begin
+                /* verilator lint_off WIDTHTRUNC */
                 /* verilator lint_off WIDTHEXPAND */
-                vw_we[vw_clr_addr[TW_BANK_SEL_W-1:0]] = 1'b1;
-                vw_waddr = vw_clr_addr[W_ADDR_W-1:TW_BANK_SEL_W];
+                vw_we[vw_clr_addr >> TW_BADDR_W] = 1'b1;
+                vw_waddr = vw_clr_addr[TW_BADDR_W-1:0];
                 /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
             end
         end
 
@@ -382,10 +396,12 @@ module ft_mlp_trainer #(
                 vw_re[0] = 1'b1;
                 vw_raddr = (dp_state == DP_BWD0) ? dp_wg_idx[TW_BADDR_W-1:0] : opt_idx[TW_BADDR_W-1:0];
             end else begin
+                /* verilator lint_off WIDTHTRUNC */
                 /* verilator lint_off WIDTHEXPAND */
-                vw_re[(dp_state == DP_BWD0) ? dp_wg_idx[TW_BANK_SEL_W-1:0] : opt_idx[TW_BANK_SEL_W-1:0]] = 1'b1;
-                vw_raddr = (dp_state == DP_BWD0) ? dp_wg_idx[W_ADDR_W-1:TW_BANK_SEL_W] : opt_idx[W_ADDR_W-1:TW_BANK_SEL_W];
+                vw_re[(dp_state == DP_BWD0) ? (dp_wg_idx >> TW_BADDR_W) : (opt_idx >> TW_BADDR_W)] = 1'b1;
+                vw_raddr = (dp_state == DP_BWD0) ? dp_wg_idx[TW_BADDR_W-1:0] : opt_idx[TW_BADDR_W-1:0];
                 /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
             end
         end
     end
@@ -1137,14 +1153,18 @@ module ft_mlp_trainer #(
                     dp_w_data  <= ctrl_dp_w_wr_data;
                 end
             end
+            /* verilator lint_off WIDTHTRUNC */
+            /* verilator lint_off WIDTHEXPAND */
             if (ctrl_dp_w_rd_en) begin
                 w_rd_valid     <= 1'b1;
-                w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : ctrl_dp_w_rd_addr[TW_BANK_SEL_W-1:0];
+                w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : (ctrl_dp_w_rd_addr >> TW_BADDR_W);
             end else if (f0_ext_w_re) begin
-                w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : f0_ext_w_raddr[TW_BANK_SEL_W-1:0];
+                w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : (f0_ext_w_raddr >> TW_BADDR_W);
             end else if (b0_ext_w_re) begin
-                w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : b0_ext_w_raddr[TW_BANK_SEL_W-1:0];
+                w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : (b0_ext_w_raddr >> TW_BADDR_W);
             end
+            /* verilator lint_on WIDTHEXPAND */
+            /* verilator lint_on WIDTHTRUNC */
             if (!busy && (USE_BIAS != 0) && !b_err_w) begin
                 if (b_wr_en) begin
                     b_shadow[b_wr_addr] <= $signed(b_wr_data);
@@ -1445,8 +1465,12 @@ module ft_mlp_trainer #(
                     if (b0_wg_v && b0_wg_r) begin
                         b0_wg_st       <= 2'd1;
                         wg0_cur_g      <= b0_wg_d;
-                        w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : dp_wg_idx[TW_BANK_SEL_W-1:0];
-                        vw_rd_bank_q   <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : dp_wg_idx[TW_BANK_SEL_W-1:0];
+                        /* verilator lint_off WIDTHTRUNC */
+                        /* verilator lint_off WIDTHEXPAND */
+                        w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : (dp_wg_idx >> TW_BADDR_W);
+                        vw_rd_bank_q   <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : (dp_wg_idx >> TW_BADDR_W);
+                        /* verilator lint_on WIDTHEXPAND */
+                        /* verilator lint_on WIDTHTRUNC */
                         if (b0_sat) bwd_sat_r <= 1'b1;
                     end
                     if (b0_wg_st == 2'd1) begin
@@ -1503,7 +1527,11 @@ module ft_mlp_trainer #(
                     if (!dp_sub_wait) begin
                         if (!dp_phase_b && !dp_ram_wait) begin
                             dp_ram_wait   <= 1'b1;
-                            vw_rd_bank_q  <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : opt_idx[TW_BANK_SEL_W-1:0];
+                            /* verilator lint_off WIDTHTRUNC */
+                            /* verilator lint_off WIDTHEXPAND */
+                            vw_rd_bank_q  <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : (opt_idx >> TW_BADDR_W);
+                            /* verilator lint_on WIDTHEXPAND */
+                            /* verilator lint_on WIDTHTRUNC */
                         end else begin
                             dp_ram_wait <= 1'b0;
                             dp_sub_wait <= 1'b1;
@@ -1515,17 +1543,23 @@ module ft_mlp_trainer #(
                                     mom_in_g <= {GRAD_WIDTH{1'b0}};
                                     mom_frz  <= opt_freeze || eff_fmask[0];
                                 end else begin
+                                    /* verilator lint_off WIDTHTRUNC */
                                     mom_in_g <= wg1_buf[opt_idx - W0_DEPTH[15:0]];
+                                    /* verilator lint_on WIDTHTRUNC */
                                     mom_frz  <= opt_freeze || eff_fmask_2b[1];
                                 end
                                 /* verilator lint_on WIDTHEXPAND */
                             end else begin
                             mom_in_m <= vb_mem[opt_idx[B_ADDR_W-1:0]];
                             if (opt_idx < OUT0[15:0]) begin
+                                /* verilator lint_off WIDTHTRUNC */
                                 mom_in_g <= (NUM_LAYERS == 2) ? g0_buf[opt_idx[B0_ADDR_W-1:0]] : lgrad_buf[opt_idx[B0_ADDR_W-1:0]];
+                                /* verilator lint_on WIDTHTRUNC */
                                 mom_frz  <= opt_freeze || eff_fmask[0];
                             end else begin
+                                /* verilator lint_off WIDTHTRUNC */
                                 mom_in_g <= lgrad_buf[opt_idx - OUT0[15:0]];
+                                /* verilator lint_on WIDTHTRUNC */
                                 mom_frz  <= opt_freeze || eff_fmask_2b[1];
                             end
                         end
@@ -1561,8 +1595,12 @@ module ft_mlp_trainer #(
                     if (!dp_sub_wait) begin
                         if (!dp_phase_b && !dp_ram_wait) begin
                             dp_ram_wait    <= 1'b1;
-                            w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : opt_idx[TW_BANK_SEL_W-1:0];
-                            vw_rd_bank_q   <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : opt_idx[TW_BANK_SEL_W-1:0];
+                            /* verilator lint_off WIDTHTRUNC */
+                            /* verilator lint_off WIDTHEXPAND */
+                            w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : (opt_idx >> TW_BADDR_W);
+                            vw_rd_bank_q   <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : (opt_idx >> TW_BADDR_W);
+                            /* verilator lint_on WIDTHEXPAND */
+                            /* verilator lint_on WIDTHTRUNC */
                         end else begin
                             dp_ram_wait <= 1'b0;
                             dp_sub_wait <= 1'b1;
@@ -1575,7 +1613,9 @@ module ft_mlp_trainer #(
                                     sgd_g_in <= {GRAD_WIDTH{1'b0}};
                                     sgd_frz  <= opt_freeze || eff_fmask[0];
                                 end else begin
+                                    /* verilator lint_off WIDTHTRUNC */
                                     sgd_g_in <= wg1_buf[opt_idx - W0_DEPTH[15:0]];
+                                    /* verilator lint_on WIDTHTRUNC */
                                     sgd_frz  <= opt_freeze || eff_fmask_2b[1];
                                 end
                                 /* verilator lint_on WIDTHEXPAND */
@@ -1583,10 +1623,14 @@ module ft_mlp_trainer #(
                             sgd_w_in <= b_shadow[opt_idx[B_ADDR_W-1:0]];
                             sgd_m_in <= vb_mem[opt_idx[B_ADDR_W-1:0]];
                             if (opt_idx < OUT0[15:0]) begin
+                                /* verilator lint_off WIDTHTRUNC */
                                 sgd_g_in <= (NUM_LAYERS == 2) ? g0_buf[opt_idx[B0_ADDR_W-1:0]] : lgrad_buf[opt_idx[B0_ADDR_W-1:0]];
+                                /* verilator lint_on WIDTHTRUNC */
                                 sgd_frz  <= opt_freeze || eff_fmask[0];
                             end else begin
+                                /* verilator lint_off WIDTHTRUNC */
                                 sgd_g_in <= lgrad_buf[opt_idx - OUT0[15:0]];
+                                /* verilator lint_on WIDTHTRUNC */
                                 sgd_frz  <= opt_freeze || eff_fmask_2b[1];
                             end
                         end

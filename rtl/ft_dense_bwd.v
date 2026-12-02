@@ -331,6 +331,8 @@ module ft_dense_bwd #(
     // Stage 1: Weight gradient requantization (P=1)
     // -------------------------------------------------------------------------
     reg                          wg_req_in_valid;
+    reg                          wg_prod_valid_q;
+    reg signed [DW_PROD_W-1:0]   wg_prod_q;
     wire                         wg_req_in_ready;
     /* verilator lint_off UNUSEDSIGNAL */
     wire [DW_PROD_W-1:0]         wg_prod_u;
@@ -341,7 +343,7 @@ module ft_dense_bwd #(
     wire                         wg_req_sat_flag;
 
     wire signed [DW_PROD_W-1:0] wg_prod_s = $signed(act_ram_rdata) * gout_mem[out_idx];
-    assign wg_prod_u = wg_prod_s;
+    assign wg_prod_u = wg_prod_q;
 
     generate
         if (SHIFT_R_WG > 0) begin : gen_wg_round
@@ -574,6 +576,8 @@ module ft_dense_bwd #(
             act_done_q           <= 1'b0;
             gout_done_q          <= 1'b0;
             wg_prefetch_q        <= 1'b0;
+            wg_prod_valid_q      <= 1'b0;
+            wg_prod_q            <= {DW_PROD_W{1'b0}};
             in_idx               <= {IN_IDX_W{1'b0}};
             out_idx              <= {OUT_IDX_W{1'b0}};
             tile_idx             <= {TILE_IDX_W{1'b0}};
@@ -680,6 +684,10 @@ module ft_dense_bwd #(
                 ST_WG_REQ: begin
                     if (wg_prefetch_q) begin
                         wg_prefetch_q   <= 1'b0;
+                        wg_prod_valid_q <= 1'b1;
+                    end else if (wg_prod_valid_q) begin
+                        wg_prod_valid_q <= 1'b0;
+                        wg_prod_q       <= wg_prod_s;
                         wg_req_in_valid <= 1'b1;
                     end else if (wg_req_out_valid) begin
                         wg_valid_q           <= 1'b1;
@@ -703,12 +711,12 @@ module ft_dense_bwd #(
                                 state         <= ST_GIN_MAC;
                             end else begin
                                 out_idx         <= out_idx + {{(OUT_IDX_W-1){1'b0}}, 1'b1};
-                                wg_req_in_valid <= 1'b1;
+                                wg_prefetch_q   <= 1'b1;
                                 state           <= ST_WG_REQ;
                             end
                         end else begin
                             in_idx          <= in_idx + {{(IN_IDX_W-1){1'b0}}, 1'b1};
-                            wg_req_in_valid <= 1'b1;
+                            wg_prefetch_q   <= 1'b1;
                             state           <= ST_WG_REQ;
                         end
                     end

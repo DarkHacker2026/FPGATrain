@@ -18,21 +18,21 @@
 
 | Config | Status | LUTs | FF | Slice | BRAM | DSP |
 |---|---|---:|---:|---:|---:|---:|
-| `small_regression` | `SYNTHESIZED (Vivado)` | 2348 (3.70%) | 2591 (2.04%) | N/A | 0 (0.00%) | 8 (3.33%) |
+| `small_regression` | `SYNTHESIZED (Vivado)` | 2357 (3.72%) | 2593 (2.04%) | N/A | 0 (0.00%) | 8 (3.33%) |
 | `mnist_scale` | `SYNTHESIZED (Vivado)` | 33448 (52.76%) | 19336 (15.25%) | N/A | 128 (94.81%) | 10 (4.17%) |
 
 ## Post-Implementation Resource Estimates (`opt/place/route_design`)
 
 | Config | Status | LUTs | FF | Slice | BRAM | DSP |
 |---|---|---:|---:|---:|---:|---:|
-| `small_regression` | `IMPLEMENTED (Vivado)` | 2282 (3.60%) | 2607 (2.06%) | 1248 | 0 (0.00%) | 8 (3.33%) |
+| `small_regression` | `IMPLEMENTED (Vivado)` | 2297 (3.62%) | 2631 (2.07%) | 1098 | 0 (0.00%) | 8 (3.33%) |
 | `mnist_scale` | `IMPLEMENTED (Vivado)` | 33463 (52.78%) | 19390 (15.29%) | 12980 | 128 (94.81%) | 10 (4.17%) |
 
 ## Timing Estimates (100 MHz Generic Clock)
 
 | Config | WNS (ns) | WHS (ns) |
 |---|---:|---:|
-| `small_regression` | -1.831 | 0.027 |
+| `small_regression` | 0.247 | 0.028 |
 | `mnist_scale` | -7.928 | 0.028 |
 
 ## Power Estimates (Vivado `report_power`)

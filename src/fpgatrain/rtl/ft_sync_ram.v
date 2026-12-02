@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: CERN-OHL-P-2.0
 // Copyright (c) 2026 FPGATrain Contributors
 //
 // ft_sync_ram.v - Vendor-neutral synchronous-read, single-write-port RAM.

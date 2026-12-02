@@ -123,6 +123,7 @@ module ft_dense_fwd #(
     reg [2:0] state;
     reg       out_valid_q;
     reg       pass_clear_q;
+    reg       mac_prefetch_q;
     reg [IN_IDX_W-1:0]     in_cnt;
     reg [B_ADDR_WIDTH-1:0] out_idx;
     reg [TILE_IDX_W-1:0]   tile_idx;
@@ -160,10 +161,12 @@ module ft_dense_fwd #(
     reg signed [ACC_WIDTH-1:0]    acc_mem  [0:OUT_DIM-1];
     reg                           sat_mem  [0:OUT_DIM-1];
 
+    /* verilator lint_off UNUSEDSIGNAL */
     reg  [W_NBANKS-1:0]           w_bank_we;
     reg  [W_BADDR_W-1:0]          w_bank_waddr;
     reg  [W_NBANKS-1:0]           w_bank_re;
     reg  [W_BADDR_W-1:0]          w_bank_raddr [0:W_NBANKS-1];
+    /* verilator lint_on UNUSEDSIGNAL */
     wire [WEIGHT_WIDTH-1:0]       w_bank_rdata [0:W_NBANKS-1];
     reg  [W_BANK_SEL_W-1:0]       w_rd_bank_q  [0:P-1];
     reg  [W_BANK_SEL_W-1:0]       w_host_bank_q;
@@ -193,7 +196,7 @@ module ft_dense_fwd #(
         end
     endgenerate
 
-    assign ext_w_re    = (EXT_W_PORT != 0) ? (|w_bank_re) : 1'b0;
+    assign ext_w_re    = (EXT_W_PORT != 0) ? ((|w_bank_re) && (state == ST_MAC || state == ST_OUT)) : 1'b0;
     assign ext_w_raddr = (EXT_W_PORT != 0) ? w_next_idx : {ADDR_WIDTH{1'b0}};
 
     // Synchronous-read banked weight memory control
@@ -257,7 +260,7 @@ module ft_dense_fwd #(
                 next_out_idx  = out_idx + {{(B_ADDR_WIDTH-1){1'b0}}, 1'b1};
                 next_tile_idx = {TILE_IDX_W{1'b0}};
             end else if (state == ST_MAC) begin
-                next_tile_idx = tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+                next_tile_idx = mac_prefetch_q ? {TILE_IDX_W{1'b0}} : (tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1});
             end
             for (wk_i = 0; wk_i < P; wk_i = wk_i + 1) begin
                 if (($unsigned(next_tile_idx) * P + wk_i) < IN_DIM) begin
@@ -541,6 +544,7 @@ module ft_dense_fwd #(
                         out_idx      <= {B_ADDR_WIDTH{1'b0}};
                         tile_idx     <= {TILE_IDX_W{1'b0}};
                         if (last_act || (IN_DIM == 1)) begin
+                            mac_prefetch_q <= 1'b1;
                             state <= ST_MAC;
                         end else begin
                             in_cnt <= {{(IN_IDX_W-1){1'b0}}, 1'b1};
@@ -552,9 +556,10 @@ module ft_dense_fwd #(
                 ST_LOAD: begin
                     if (act_valid && act_ready) begin
                         if (last_act || ({{(32-IN_IDX_W){1'b0}}, in_cnt} == (IN_DIM - 1))) begin
-                            out_idx  <= {B_ADDR_WIDTH{1'b0}};
-                            tile_idx <= {TILE_IDX_W{1'b0}};
-                            state    <= ST_MAC;
+                            out_idx        <= {B_ADDR_WIDTH{1'b0}};
+                            tile_idx       <= {TILE_IDX_W{1'b0}};
+                            mac_prefetch_q <= 1'b1;
+                            state          <= ST_MAC;
                         end else begin
                             in_cnt <= in_cnt + {{(IN_IDX_W-1){1'b0}}, 1'b1};
                         end
@@ -562,18 +567,22 @@ module ft_dense_fwd #(
                 end
 
                 ST_MAC: begin
-                    acc_reg    <= lane_acc[P];
-                    sat_sticky <= lane_sat[P];
-                    if ({{(32-TILE_IDX_W){1'b0}}, tile_idx} == (NUM_TILES - 1)) begin
-                        if (req_in_ready) begin
-                            acc_mem[out_idx] <= lane_acc[P];
-                            sat_mem[out_idx] <= lane_sat[P];
-                            req_in_valid     <= 1'b1;
-                            req_in_data      <= lane_acc[P];
-                            state            <= ST_REQ;
-                        end
+                    if (mac_prefetch_q) begin
+                        mac_prefetch_q <= 1'b0;
                     end else begin
-                        tile_idx <= tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+                        acc_reg    <= lane_acc[P];
+                        sat_sticky <= lane_sat[P];
+                        if ({{(32-TILE_IDX_W){1'b0}}, tile_idx} == (NUM_TILES - 1)) begin
+                            if (req_in_ready) begin
+                                acc_mem[out_idx] <= lane_acc[P];
+                                sat_mem[out_idx] <= lane_sat[P];
+                                req_in_valid     <= 1'b1;
+                                req_in_data      <= lane_acc[P];
+                                state            <= ST_REQ;
+                            end
+                        end else begin
+                            tile_idx <= tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+                        end
                     end
                 end
 

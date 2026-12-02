@@ -60,7 +60,9 @@ module ft_dense_bwd #(
     // Weight memory write + 1-cycle registered readback (ignored when busy == 1)
     input  wire                                                        w_wr_en,
     input  wire [((IN_DIM*OUT_DIM<=1)?1:$clog2(IN_DIM*OUT_DIM))-1:0]   w_wr_addr,
+    /* verilator lint_off UNUSEDSIGNAL */
     input  wire [WEIGHT_WIDTH-1:0]                                     w_wr_data,
+    /* verilator lint_on UNUSEDSIGNAL */
     input  wire                                                        w_rd_en,
     input  wire [((IN_DIM*OUT_DIM<=1)?1:$clog2(IN_DIM*OUT_DIM))-1:0]   w_rd_addr,
     output reg  [WEIGHT_WIDTH-1:0]                                     w_rd_data,
@@ -133,6 +135,7 @@ module ft_dense_bwd #(
     reg       gin_valid_q;
     reg       act_done_q;
     reg       gout_done_q;
+    reg       wg_prefetch_q;
 
     reg [IN_IDX_W-1:0]   in_idx;
     reg [OUT_IDX_W-1:0]  out_idx;
@@ -164,10 +167,12 @@ module ft_dense_bwd #(
     );
     reg signed [GRAD_OUT_WIDTH-1:0] gout_mem [0:OUT_DIM-1];
 
+    /* verilator lint_off UNUSEDSIGNAL */
     reg  [W_NBANKS-1:0]             w_bank_we;
     reg  [W_BADDR_W-1:0]            w_bank_waddr;
     reg  [W_RAMS-1:0]               w_ram_re;
     reg  [W_BADDR_W-1:0]            w_ram_raddr [0:W_RAMS-1];
+    /* verilator lint_on UNUSEDSIGNAL */
     wire [WEIGHT_WIDTH-1:0]         w_ram_rdata [0:W_RAMS-1];
     reg  [W_BANK_SEL_W-1:0]         w_rd_bank_q [0:P-1];
     reg  [W_BANK_SEL_W-1:0]         w_host_bank_q;
@@ -272,7 +277,7 @@ module ft_dense_bwd #(
                 /* verilator lint_on WIDTHTRUNC */
                 /* verilator lint_on SELRANGE */
             end
-        end else begin
+        end else if (state == ST_GIN_MAC || state == ST_GIN_OUT || (state == ST_WG_OUT && weight_grad_ready && ({{(32-IN_IDX_W){1'b0}}, in_idx} == (IN_DIM - 1)) && ({{(32-OUT_IDX_W){1'b0}}, out_idx} == (OUT_DIM - 1)))) begin
             next_in_idx   = in_idx;
             next_tile_idx = tile_idx;
             if (state == ST_WG_OUT) begin
@@ -568,6 +573,7 @@ module ft_dense_bwd #(
             grad_in_data         <= {GRAD_IN_WIDTH{1'b0}};
             act_done_q           <= 1'b0;
             gout_done_q          <= 1'b0;
+            wg_prefetch_q        <= 1'b0;
             in_idx               <= {IN_IDX_W{1'b0}};
             out_idx              <= {OUT_IDX_W{1'b0}};
             tile_idx             <= {TILE_IDX_W{1'b0}};
@@ -637,7 +643,7 @@ module ft_dense_bwd #(
                         if (act_fin_w && gout_fin_w) begin
                             in_idx          <= {IN_IDX_W{1'b0}};
                             out_idx         <= {OUT_IDX_W{1'b0}};
-                            wg_req_in_valid <= 1'b1;
+                            wg_prefetch_q   <= 1'b1;
                             state           <= ST_WG_REQ;
                         end else begin
                             state <= ST_LOAD;
@@ -666,13 +672,16 @@ module ft_dense_bwd #(
                     if (act_fin_w && gout_fin_w) begin
                         in_idx          <= {IN_IDX_W{1'b0}};
                         out_idx         <= {OUT_IDX_W{1'b0}};
-                        wg_req_in_valid <= 1'b1;
+                        wg_prefetch_q   <= 1'b1;
                         state           <= ST_WG_REQ;
                     end
                 end
 
                 ST_WG_REQ: begin
-                    if (wg_req_out_valid) begin
+                    if (wg_prefetch_q) begin
+                        wg_prefetch_q   <= 1'b0;
+                        wg_req_in_valid <= 1'b1;
+                    end else if (wg_req_out_valid) begin
                         wg_valid_q           <= 1'b1;
                         weight_grad_data     <= wg_req_out_data;
                         weight_grad_sat_flag <= weight_grad_sat_flag || wg_req_sat_flag;

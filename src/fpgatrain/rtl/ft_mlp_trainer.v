@@ -200,15 +200,7 @@ module ft_mlp_trainer #(
     wire [OPT_STATE_WIDTH-1:0]       vw_rdata [0:TW_NBANKS-1];
     reg  [TW_BANK_SEL_W-1:0]         vw_rd_bank_q;
 
-    reg  [W0_NBANKS-1:0]             wg0_we;
-    reg  [W0_BADDR_W-1:0]            wg0_waddr;
-    reg  [GRAD_WIDTH-1:0]            wg0_wdata;
-    reg  [W0_NBANKS-1:0]             wg0_re;
-    reg  [W0_BADDR_W-1:0]            wg0_raddr;
-    wire [GRAD_WIDTH-1:0]            wg0_rdata [0:W0_NBANKS-1];
-    reg  [W0_BANK_SEL_W-1:0]         wg0_rd_bank_q;
-
-    genvar gtb, g0b;
+    genvar gtb;
     generate
         for (gtb = 0; gtb < TW_NBANKS; gtb = gtb + 1) begin : gen_tw_rams
             ft_sync_ram #(
@@ -238,21 +230,6 @@ module ft_mlp_trainer #(
                 .rd_data (vw_rdata[gtb])
             );
         end
-        for (g0b = 0; g0b < W0_NBANKS; g0b = g0b + 1) begin : gen_w0_rams
-            ft_sync_ram #(
-                .DATA_WIDTH (GRAD_WIDTH),
-                .DEPTH      (W0_BANK_DEPTH),
-                .ADDR_WIDTH (W0_BADDR_W)
-            ) u_wg0_ram (
-                .clk     (clk),
-                .we      (wg0_we[g0b]),
-                .wr_addr (wg0_waddr),
-                .wr_data (wg0_wdata),
-                .re      (wg0_re[g0b]),
-                .rd_addr (wg0_raddr),
-                .rd_data (wg0_rdata[g0b])
-            );
-        end
     endgenerate
 
     reg signed [WEIGHT_WIDTH-1:0]    b_shadow [0:TOTAL_B-1];
@@ -271,7 +248,6 @@ module ft_mlp_trainer #(
 
     wire w_sh_opt_wr = (dp_state == DP_OPT) && dp_sub_wait && (use_momentum ? sgd_m_ov : sgd_p_ov) && !dp_phase_b;
     wire vw_mom_wr   = (dp_state == DP_MOM) && dp_sub_wait && mom_out_v && !dp_phase_b;
-    wire wg0_bwd_wr  = (dp_state == DP_BWD0) && b0_wg_v;
 
     always @(*) begin
         w_sh_we    = {TW_NBANKS{1'b0}};
@@ -285,12 +261,6 @@ module ft_mlp_trainer #(
         vw_wdata   = {OPT_STATE_WIDTH{1'b0}};
         vw_re      = {TW_NBANKS{1'b0}};
         vw_raddr   = {TW_BADDR_W{1'b0}};
-
-        wg0_we     = {W0_NBANKS{1'b0}};
-        wg0_waddr  = {W0_BADDR_W{1'b0}};
-        wg0_wdata  = {GRAD_WIDTH{1'b0}};
-        wg0_re     = {W0_NBANKS{1'b0}};
-        wg0_raddr  = {W0_BADDR_W{1'b0}};
 
         // w_shadow write
         if (ctrl_dp_w_wr_en || w_sh_opt_wr) begin : blk_wsh_wr_c
@@ -317,6 +287,26 @@ module ft_mlp_trainer #(
                 /* verilator lint_off WIDTHEXPAND */
                 w_sh_re[ctrl_dp_w_rd_addr[TW_BANK_SEL_W-1:0]] = 1'b1;
                 w_sh_raddr = ctrl_dp_w_rd_addr[W_ADDR_W-1:TW_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
+            end
+        end else if (f0_ext_w_re) begin
+            if (TW_NBANKS == 1) begin
+                w_sh_re[0] = 1'b1;
+                w_sh_raddr = f0_ext_w_raddr[TW_BADDR_W-1:0];
+            end else begin
+                /* verilator lint_off WIDTHEXPAND */
+                w_sh_re[f0_ext_w_raddr[TW_BANK_SEL_W-1:0]] = 1'b1;
+                w_sh_raddr = f0_ext_w_raddr[W0_ADDR_W-1:TW_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
+            end
+        end else if (b0_ext_w_re) begin
+            if (TW_NBANKS == 1) begin
+                w_sh_re[0] = 1'b1;
+                w_sh_raddr = b0_ext_w_raddr[TW_BADDR_W-1:0];
+            end else begin
+                /* verilator lint_off WIDTHEXPAND */
+                w_sh_re[b0_ext_w_raddr[TW_BANK_SEL_W-1:0]] = 1'b1;
+                w_sh_raddr = b0_ext_w_raddr[W0_ADDR_W-1:TW_BANK_SEL_W];
                 /* verilator lint_on WIDTHEXPAND */
             end
         end else if (dp_state == DP_OPT && !dp_sub_wait && !dp_ram_wait && !dp_phase_b) begin
@@ -354,33 +344,6 @@ module ft_mlp_trainer #(
                 /* verilator lint_off WIDTHEXPAND */
                 vw_re[opt_idx[TW_BANK_SEL_W-1:0]] = 1'b1;
                 vw_raddr = opt_idx[W_ADDR_W-1:TW_BANK_SEL_W];
-                /* verilator lint_on WIDTHEXPAND */
-            end
-        end
-
-        // wg0_buf write
-        if (wg0_bwd_wr) begin
-            wg0_wdata = b0_wg_d;
-            if (W0_NBANKS == 1) begin
-                wg0_we[0] = 1'b1;
-                wg0_waddr = dp_wg_idx[W0_BADDR_W-1:0];
-            end else begin
-                /* verilator lint_off WIDTHEXPAND */
-                wg0_we[dp_wg_idx[W0_BANK_SEL_W-1:0]] = 1'b1;
-                wg0_waddr = dp_wg_idx[W0_ADDR_W-1:W0_BANK_SEL_W];
-                /* verilator lint_on WIDTHEXPAND */
-            end
-        end
-
-        // wg0_buf read
-        if ((dp_state == DP_MOM || dp_state == DP_OPT) && !dp_sub_wait && !dp_ram_wait && !dp_phase_b && (opt_idx < W0_DEPTH[15:0])) begin
-            if (W0_NBANKS == 1) begin
-                wg0_re[0] = 1'b1;
-                wg0_raddr = opt_idx[W0_BADDR_W-1:0];
-            end else begin
-                /* verilator lint_off WIDTHEXPAND */
-                wg0_re[opt_idx[W0_BANK_SEL_W-1:0]] = 1'b1;
-                wg0_raddr = opt_idx[W0_ADDR_W-1:W0_BANK_SEL_W];
                 /* verilator lint_on WIDTHEXPAND */
             end
         end
@@ -697,18 +660,26 @@ module ft_mlp_trainer #(
     reg [B1_ADDR_W-1:0]  dp_b1_addr;
     reg [WEIGHT_WIDTH-1:0] dp_w_data, dp_b_data;
 
+    wire                  f0_ext_w_re, b0_ext_w_re;
+    wire [W0_ADDR_W-1:0]  f0_ext_w_raddr, b0_ext_w_raddr;
+    /* verilator lint_off WIDTHEXPAND */
+    wire [WEIGHT_WIDTH-1:0] w_sh_rdata_mux = (TW_NBANKS == 1) ? w_sh_rdata[0] : w_sh_rdata[w_sh_rd_bank_q];
+    /* verilator lint_on WIDTHEXPAND */
+
     ft_dense_fwd #(
         .IN_DIM(IN_DIM), .OUT_DIM(OUT0), .P(P_FWD0),
         .ACT_WIDTH(ACT_WIDTH), .ACT_FRAC(ACT_FRAC),
         .WEIGHT_WIDTH(WEIGHT_WIDTH), .WEIGHT_FRAC(WEIGHT_FRAC),
         .ACC_WIDTH(ACC_WIDTH), .ACC_FRAC(ACC_FRAC_FWD),
-        .USE_BIAS(USE_BIAS), .ROUND_MODE(ROUND_MODE), .SATURATE(SATURATE), .LFSR_WIDTH(LFSR_WIDTH)
+        .USE_BIAS(USE_BIAS), .ROUND_MODE(ROUND_MODE), .SATURATE(SATURATE), .LFSR_WIDTH(LFSR_WIDTH),
+        .EXT_W_PORT(1)
     ) u_fwd0 (
         .clk(clk), .rst(rst),
         .act_valid(f0_act_v), .act_ready(f0_act_r), .act_data(f0_act_d),
         .clear_acc(f0_clr), .last_act(f0_last),
         .w_wr_en(dp_w0_wr), .w_wr_addr(dp_w0_addr), .w_wr_data(dp_w_data),
         .w_rd_en(1'b0), .w_rd_addr({W0_ADDR_W{1'b0}}), .w_rd_data(u_f0_wrd_unused),
+        .ext_w_re(f0_ext_w_re), .ext_w_raddr(f0_ext_w_raddr), .ext_w_rdata(w_sh_rdata_mux),
         .b_wr_en(dp_b0_wr), .b_wr_addr(dp_b0_addr), .b_wr_data(dp_b_data),
         .rng_valid(l0_v), .rng_ready(l0_r), .lfsr_val(l0_d),
         .busy(f0_busy), .out_valid(f0_out_v), .out_ready(f0_out_r), .out_data(f0_out_d), .sat_flag(f0_sat)
@@ -828,7 +799,8 @@ module ft_mlp_trainer #(
         .GRAD_IN_WIDTH(GRAD_WIDTH), .GRAD_IN_FRAC(GRAD_FRAC),
         .WEIGHT_GRAD_WIDTH(GRAD_WIDTH), .WEIGHT_GRAD_FRAC(GRAD_FRAC),
         .ACC_WIDTH(ACC_WIDTH), .ACC_FRAC(ACC_FRAC_BWD),
-        .ROUND_MODE(ROUND_MODE), .SATURATE(SATURATE), .LFSR_WIDTH(LFSR_WIDTH)
+        .ROUND_MODE(ROUND_MODE), .SATURATE(SATURATE), .LFSR_WIDTH(LFSR_WIDTH),
+        .EXT_W_PORT(1)
     ) u_bwd0 (
         .clk(clk), .rst(rst),
         .act_valid(b0_act_v), .act_ready(b0_act_r), .act_data(b0_act_d),
@@ -838,6 +810,7 @@ module ft_mlp_trainer #(
         .grad_in_valid(b0_gin_v), .grad_in_ready(1'b1), .grad_in_data(b0_gin_d),
         .w_wr_en(dp_w0_wr), .w_wr_addr(dp_w0_addr), .w_wr_data(dp_w_data),
         .w_rd_en(1'b0), .w_rd_addr({W0_ADDR_W{1'b0}}), .w_rd_data(u_b0_wrd_unused),
+        .ext_w_re(b0_ext_w_re), .ext_w_raddr(b0_ext_w_raddr), .ext_w_rdata(w_sh_rdata_mux),
         .rng_valid(lb0_v), .rng_ready(lb0_r), .lfsr_val(lb0_d),
         .busy(b0_busy), .weight_grad_sat_flag(b0_wgs), .grad_in_sat_flag(b0_gins), .sat_flag(b0_sat), .error_o(b0_err)
     );
@@ -967,7 +940,6 @@ module ft_mlp_trainer #(
             dp_ram_wait     <= 1'b0;
             w_sh_rd_bank_q  <= {TW_BANK_SEL_W{1'b0}};
             vw_rd_bank_q    <= {TW_BANK_SEL_W{1'b0}};
-            wg0_rd_bank_q   <= {W0_BANK_SEL_W{1'b0}};
             dp_phase_b      <= 1'b0;
             dp_bwd1_sent    <= 1'b0;
             fwd_done_r      <= 1'b0;
@@ -1085,6 +1057,10 @@ module ft_mlp_trainer #(
             if (ctrl_dp_w_rd_en) begin
                 w_rd_valid     <= 1'b1;
                 w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : ctrl_dp_w_rd_addr[TW_BANK_SEL_W-1:0];
+            end else if (f0_ext_w_re) begin
+                w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : f0_ext_w_raddr[TW_BANK_SEL_W-1:0];
+            end else if (b0_ext_w_re) begin
+                w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : b0_ext_w_raddr[TW_BANK_SEL_W-1:0];
             end
             if (!busy && (USE_BIAS != 0) && !b_err_w) begin
                 if (b_wr_en) begin
@@ -1381,7 +1357,6 @@ module ft_mlp_trainer #(
                         if (!dp_phase_b && !dp_ram_wait) begin
                             dp_ram_wait   <= 1'b1;
                             vw_rd_bank_q  <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : opt_idx[TW_BANK_SEL_W-1:0];
-                            wg0_rd_bank_q <= (W0_NBANKS == 1) ? {W0_BANK_SEL_W{1'b0}} : opt_idx[W0_BANK_SEL_W-1:0];
                         end else begin
                             dp_ram_wait <= 1'b0;
                             dp_sub_wait <= 1'b1;
@@ -1390,7 +1365,7 @@ module ft_mlp_trainer #(
                                 /* verilator lint_off WIDTHEXPAND */
                                 mom_in_m <= (TW_NBANKS == 1) ? $signed(vw_rdata[0]) : $signed(vw_rdata[vw_rd_bank_q]);
                                 if (opt_idx < W0_DEPTH[15:0]) begin
-                                    mom_in_g <= (W0_NBANKS == 1) ? wg0_rdata[0] : wg0_rdata[wg0_rd_bank_q];
+                                    mom_in_g <= {GRAD_WIDTH{1'b0}};
                                     mom_frz  <= opt_freeze || eff_fmask[0];
                                 end else begin
                                     mom_in_g <= wg1_buf[opt_idx - W0_DEPTH[15:0]];
@@ -1441,7 +1416,6 @@ module ft_mlp_trainer #(
                             dp_ram_wait    <= 1'b1;
                             w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : opt_idx[TW_BANK_SEL_W-1:0];
                             vw_rd_bank_q   <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : opt_idx[TW_BANK_SEL_W-1:0];
-                            wg0_rd_bank_q  <= (W0_NBANKS == 1) ? {W0_BANK_SEL_W{1'b0}} : opt_idx[W0_BANK_SEL_W-1:0];
                         end else begin
                             dp_ram_wait <= 1'b0;
                             dp_sub_wait <= 1'b1;
@@ -1451,7 +1425,7 @@ module ft_mlp_trainer #(
                                 sgd_w_in <= (TW_NBANKS == 1) ? $signed(w_sh_rdata[0]) : $signed(w_sh_rdata[w_sh_rd_bank_q]);
                                 sgd_m_in <= (TW_NBANKS == 1) ? $signed(vw_rdata[0]) : $signed(vw_rdata[vw_rd_bank_q]);
                                 if (opt_idx < W0_DEPTH[15:0]) begin
-                                    sgd_g_in <= (W0_NBANKS == 1) ? wg0_rdata[0] : wg0_rdata[wg0_rd_bank_q];
+                                    sgd_g_in <= {GRAD_WIDTH{1'b0}};
                                     sgd_frz  <= opt_freeze || eff_fmask[0];
                                 end else begin
                                     sgd_g_in <= wg1_buf[opt_idx - W0_DEPTH[15:0]];

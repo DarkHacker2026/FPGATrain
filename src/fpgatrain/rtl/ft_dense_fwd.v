@@ -30,8 +30,10 @@ module ft_dense_fwd #(
     parameter LFSR_WIDTH   = 16,
     parameter MEMORY_BANK_COUNT = 8,
     parameter MEMORY_BANK_DEPTH = 16384,
+    /* verilator lint_off UNUSEDSIGNAL */
     /* verilator lint_off UNUSEDPARAM */
-    parameter MEMORY_BANK_WIDTH = WEIGHT_WIDTH
+    parameter MEMORY_BANK_WIDTH = WEIGHT_WIDTH,
+    parameter EXT_W_PORT        = 0
     /* verilator lint_on UNUSEDPARAM */
 ) (
     input  wire                                                        clk,
@@ -53,6 +55,13 @@ module ft_dense_fwd #(
     input  wire                                                        w_rd_en,
     input  wire [((IN_DIM*OUT_DIM<=1)?1:$clog2(IN_DIM*OUT_DIM))-1:0]   w_rd_addr,
     output reg  [WEIGHT_WIDTH-1:0]                                     w_rd_data,
+
+    // Optional external synchronous-read weight port (when EXT_W_PORT == 1)
+    output wire                                                        ext_w_re,
+    output wire [((IN_DIM*OUT_DIM<=1)?1:$clog2(IN_DIM*OUT_DIM))-1:0]   ext_w_raddr,
+    /* verilator lint_off UNUSEDSIGNAL */
+    input  wire [WEIGHT_WIDTH-1:0]                                     ext_w_rdata,
+    /* verilator lint_on UNUSEDSIGNAL */
 
     // Bias memory write (ignored when busy == 1 or USE_BIAS == 0)
     /* verilator lint_off UNUSEDSIGNAL */
@@ -138,22 +147,31 @@ module ft_dense_fwd #(
 
     genvar gb;
     generate
-        for (gb = 0; gb < W_NBANKS; gb = gb + 1) begin : gen_w_bank
-            ft_sync_ram #(
-                .DATA_WIDTH (WEIGHT_WIDTH),
-                .DEPTH      (W_BANK_DEPTH),
-                .ADDR_WIDTH (W_BADDR_W)
-            ) u_w_ram (
-                .clk     (clk),
-                .we      (w_bank_we[gb]),
-                .wr_addr (w_bank_waddr),
-                .wr_data (w_wr_data),
-                .re      (w_bank_re[gb]),
-                .rd_addr (w_bank_raddr[gb]),
-                .rd_data (w_bank_rdata[gb])
-            );
+        if (EXT_W_PORT == 0) begin : gen_local_w
+            for (gb = 0; gb < W_NBANKS; gb = gb + 1) begin : gen_w_bank
+                ft_sync_ram #(
+                    .DATA_WIDTH (WEIGHT_WIDTH),
+                    .DEPTH      (W_BANK_DEPTH),
+                    .ADDR_WIDTH (W_BADDR_W)
+                ) u_w_ram (
+                    .clk     (clk),
+                    .we      (w_bank_we[gb]),
+                    .wr_addr (w_bank_waddr),
+                    .wr_data (w_wr_data),
+                    .re      (w_bank_re[gb]),
+                    .rd_addr (w_bank_raddr[gb]),
+                    .rd_data (w_bank_rdata[gb])
+                );
+            end
+        end else begin : gen_ext_w
+            for (gb = 0; gb < W_NBANKS; gb = gb + 1) begin : gen_w_tie
+                assign w_bank_rdata[gb] = {WEIGHT_WIDTH{1'b0}};
+            end
         end
     endgenerate
+
+    assign ext_w_re    = (EXT_W_PORT != 0) ? (|w_bank_re) : 1'b0;
+    assign ext_w_raddr = (EXT_W_PORT != 0) ? w_next_idx : {ADDR_WIDTH{1'b0}};
 
     // Synchronous-read banked weight memory control
     integer wb_i, wk_i;
@@ -334,7 +352,7 @@ module ft_dense_fwd #(
             if (idx_a < IN_DIM) begin
                 idx_w = ($unsigned(out_idx) * IN_DIM) + idx_a;
                 a_op  = act_mem[idx_a];
-                w_op  = $signed(w_bank_rdata[w_rd_bank_q[k]]);
+                w_op  = (EXT_W_PORT != 0) ? $signed(ext_w_rdata) : $signed(w_bank_rdata[w_rd_bank_q[k]]);
                 prod_k = a_op * w_op;
 
                 if (SHIFT_R_MAC == 0) begin

@@ -174,34 +174,88 @@ module ft_mlp_trainer #(
     // Shadow memories for host readback and momentum/weight updates
     // Partitioned into 8 banks when TOTAL_W > 16384 for BRAM inference.
     // -------------------------------------------------------------------------
-    localparam integer TW_NBANKS     = (TOTAL_W > 16384) ? 8 : 1;
-    localparam integer TW_BANK_DEPTH = (TW_NBANKS > 1) ? ((TOTAL_W + 7) / 8) : TOTAL_W;
+    localparam integer TW_NBANKS     = (TOTAL_W > MEMORY_BANK_DEPTH) ? MEMORY_BANK_COUNT : 1;
+    localparam integer TW_BANK_DEPTH = (TW_NBANKS > 1) ? ((TOTAL_W + TW_NBANKS - 1) / TW_NBANKS) : TOTAL_W;
     localparam integer TW_BADDR_W    = (TW_BANK_DEPTH <= 1) ? 1 : $clog2(TW_BANK_DEPTH);
+    localparam integer TW_BANK_SEL_W = (TW_NBANKS <= 1) ? 1 : $clog2(TW_NBANKS);
 
-    localparam integer W0_NBANKS     = (W0_DEPTH > 16384) ? 8 : 1;
-    localparam integer W0_BANK_DEPTH = (W0_NBANKS > 1) ? ((W0_DEPTH + 7) / 8) : W0_DEPTH;
+    localparam integer W0_NBANKS     = (W0_DEPTH > MEMORY_BANK_DEPTH) ? MEMORY_BANK_COUNT : 1;
+    localparam integer W0_BANK_DEPTH = (W0_NBANKS > 1) ? ((W0_DEPTH + W0_NBANKS - 1) / W0_NBANKS) : W0_DEPTH;
     localparam integer W0_BADDR_W    = (W0_BANK_DEPTH <= 1) ? 1 : $clog2(W0_BANK_DEPTH);
+    localparam integer W0_BANK_SEL_W = (W0_NBANKS <= 1) ? 1 : $clog2(W0_NBANKS);
 
-    reg signed [WEIGHT_WIDTH-1:0]    w_shadow_b0 [0:TW_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0]    w_shadow_b1 [0:TW_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0]    w_shadow_b2 [0:TW_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0]    w_shadow_b3 [0:TW_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0]    w_shadow_b4 [0:TW_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0]    w_shadow_b5 [0:TW_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0]    w_shadow_b6 [0:TW_BANK_DEPTH-1];
-    reg signed [WEIGHT_WIDTH-1:0]    w_shadow_b7 [0:TW_BANK_DEPTH-1];
+    reg  [TW_NBANKS-1:0]             w_sh_we;
+    reg  [TW_BADDR_W-1:0]            w_sh_waddr;
+    reg  [WEIGHT_WIDTH-1:0]          w_sh_wdata;
+    reg  [TW_NBANKS-1:0]             w_sh_re;
+    reg  [TW_BADDR_W-1:0]            w_sh_raddr;
+    wire [WEIGHT_WIDTH-1:0]          w_sh_rdata [0:TW_NBANKS-1];
+    reg  [TW_BANK_SEL_W-1:0]         w_sh_rd_bank_q;
+
+    reg  [TW_NBANKS-1:0]             vw_we;
+    reg  [TW_BADDR_W-1:0]            vw_waddr;
+    reg  [OPT_STATE_WIDTH-1:0]       vw_wdata;
+    reg  [TW_NBANKS-1:0]             vw_re;
+    reg  [TW_BADDR_W-1:0]            vw_raddr;
+    wire [OPT_STATE_WIDTH-1:0]       vw_rdata [0:TW_NBANKS-1];
+    reg  [TW_BANK_SEL_W-1:0]         vw_rd_bank_q;
+
+    reg  [W0_NBANKS-1:0]             wg0_we;
+    reg  [W0_BADDR_W-1:0]            wg0_waddr;
+    reg  [GRAD_WIDTH-1:0]            wg0_wdata;
+    reg  [W0_NBANKS-1:0]             wg0_re;
+    reg  [W0_BADDR_W-1:0]            wg0_raddr;
+    wire [GRAD_WIDTH-1:0]            wg0_rdata [0:W0_NBANKS-1];
+    reg  [W0_BANK_SEL_W-1:0]         wg0_rd_bank_q;
+
+    genvar gtb, g0b;
+    generate
+        for (gtb = 0; gtb < TW_NBANKS; gtb = gtb + 1) begin : gen_tw_rams
+            ft_sync_ram #(
+                .DATA_WIDTH (WEIGHT_WIDTH),
+                .DEPTH      (TW_BANK_DEPTH),
+                .ADDR_WIDTH (TW_BADDR_W)
+            ) u_w_shadow_ram (
+                .clk     (clk),
+                .we      (w_sh_we[gtb]),
+                .wr_addr (w_sh_waddr),
+                .wr_data (w_sh_wdata),
+                .re      (w_sh_re[gtb]),
+                .rd_addr (w_sh_raddr),
+                .rd_data (w_sh_rdata[gtb])
+            );
+            ft_sync_ram #(
+                .DATA_WIDTH (OPT_STATE_WIDTH),
+                .DEPTH      (TW_BANK_DEPTH),
+                .ADDR_WIDTH (TW_BADDR_W)
+            ) u_vw_ram (
+                .clk     (clk),
+                .we      (vw_we[gtb]),
+                .wr_addr (vw_waddr),
+                .wr_data (vw_wdata),
+                .re      (vw_re[gtb]),
+                .rd_addr (vw_raddr),
+                .rd_data (vw_rdata[gtb])
+            );
+        end
+        for (g0b = 0; g0b < W0_NBANKS; g0b = g0b + 1) begin : gen_w0_rams
+            ft_sync_ram #(
+                .DATA_WIDTH (GRAD_WIDTH),
+                .DEPTH      (W0_BANK_DEPTH),
+                .ADDR_WIDTH (W0_BADDR_W)
+            ) u_wg0_ram (
+                .clk     (clk),
+                .we      (wg0_we[g0b]),
+                .wr_addr (wg0_waddr),
+                .wr_data (wg0_wdata),
+                .re      (wg0_re[g0b]),
+                .rd_addr (wg0_raddr),
+                .rd_data (wg0_rdata[g0b])
+            );
+        end
+    endgenerate
 
     reg signed [WEIGHT_WIDTH-1:0]    b_shadow [0:TOTAL_B-1];
-
-    reg signed [OPT_STATE_WIDTH-1:0] vw_mem_b0 [0:TW_BANK_DEPTH-1];
-    reg signed [OPT_STATE_WIDTH-1:0] vw_mem_b1 [0:TW_BANK_DEPTH-1];
-    reg signed [OPT_STATE_WIDTH-1:0] vw_mem_b2 [0:TW_BANK_DEPTH-1];
-    reg signed [OPT_STATE_WIDTH-1:0] vw_mem_b3 [0:TW_BANK_DEPTH-1];
-    reg signed [OPT_STATE_WIDTH-1:0] vw_mem_b4 [0:TW_BANK_DEPTH-1];
-    reg signed [OPT_STATE_WIDTH-1:0] vw_mem_b5 [0:TW_BANK_DEPTH-1];
-    reg signed [OPT_STATE_WIDTH-1:0] vw_mem_b6 [0:TW_BANK_DEPTH-1];
-    reg signed [OPT_STATE_WIDTH-1:0] vw_mem_b7 [0:TW_BANK_DEPTH-1];
-
     reg signed [OPT_STATE_WIDTH-1:0] vb_mem   [0:TOTAL_B-1];
 
     // Per-sample datapath buffers
@@ -211,84 +265,126 @@ module ft_mlp_trainer #(
     reg [ACT_WIDTH-1:0]  pred_buf   [0:OUT_DIM-1];
     reg [GRAD_WIDTH-1:0] lgrad_buf  [0:OUT_DIM-1];
     reg [GRAD_WIDTH-1:0] g0_buf     [0:OUT0-1];
-    reg [GRAD_WIDTH-1:0] wg0_buf_b0 [0:W0_BANK_DEPTH-1];
-    reg [GRAD_WIDTH-1:0] wg0_buf_b1 [0:W0_BANK_DEPTH-1];
-    reg [GRAD_WIDTH-1:0] wg0_buf_b2 [0:W0_BANK_DEPTH-1];
-    reg [GRAD_WIDTH-1:0] wg0_buf_b3 [0:W0_BANK_DEPTH-1];
-    reg [GRAD_WIDTH-1:0] wg0_buf_b4 [0:W0_BANK_DEPTH-1];
-    reg [GRAD_WIDTH-1:0] wg0_buf_b5 [0:W0_BANK_DEPTH-1];
-    reg [GRAD_WIDTH-1:0] wg0_buf_b6 [0:W0_BANK_DEPTH-1];
-    reg [GRAD_WIDTH-1:0] wg0_buf_b7 [0:W0_BANK_DEPTH-1];
     reg [GRAD_WIDTH-1:0] wg1_buf    [0:W1_DEPTH-1];
 
-    /* verilator lint_off WIDTHEXPAND */
-    function signed [WEIGHT_WIDTH-1:0] read_w_shadow;
-        input [W_ADDR_W-1:0] addr;
-        reg [TW_BADDR_W-1:0] baddr;
-        begin
+    reg dp_ram_wait;
+
+    wire w_sh_opt_wr = (dp_state == DP_OPT) && dp_sub_wait && (use_momentum ? sgd_m_ov : sgd_p_ov) && !dp_phase_b;
+    wire vw_mom_wr   = (dp_state == DP_MOM) && dp_sub_wait && mom_out_v && !dp_phase_b;
+    wire wg0_bwd_wr  = (dp_state == DP_BWD0) && b0_wg_v;
+
+    always @(*) begin
+        w_sh_we    = {TW_NBANKS{1'b0}};
+        w_sh_waddr = {TW_BADDR_W{1'b0}};
+        w_sh_wdata = {WEIGHT_WIDTH{1'b0}};
+        w_sh_re    = {TW_NBANKS{1'b0}};
+        w_sh_raddr = {TW_BADDR_W{1'b0}};
+
+        vw_we      = {TW_NBANKS{1'b0}};
+        vw_waddr   = {TW_BADDR_W{1'b0}};
+        vw_wdata   = {OPT_STATE_WIDTH{1'b0}};
+        vw_re      = {TW_NBANKS{1'b0}};
+        vw_raddr   = {TW_BADDR_W{1'b0}};
+
+        wg0_we     = {W0_NBANKS{1'b0}};
+        wg0_waddr  = {W0_BADDR_W{1'b0}};
+        wg0_wdata  = {GRAD_WIDTH{1'b0}};
+        wg0_re     = {W0_NBANKS{1'b0}};
+        wg0_raddr  = {W0_BADDR_W{1'b0}};
+
+        // w_shadow write
+        if (ctrl_dp_w_wr_en || w_sh_opt_wr) begin : blk_wsh_wr_c
+            reg [W_ADDR_W-1:0] a_wsh;
+            a_wsh      = ctrl_dp_w_wr_en ? ctrl_dp_w_wr_addr : opt_idx[W_ADDR_W-1:0];
+            w_sh_wdata = ctrl_dp_w_wr_en ? ctrl_dp_w_wr_data : (use_momentum ? sgd_m_ow : sgd_p_ow);
             if (TW_NBANKS == 1) begin
-                read_w_shadow = w_shadow_b0[addr[TW_BADDR_W-1:0]];
+                w_sh_we[0] = 1'b1;
+                w_sh_waddr = a_wsh[TW_BADDR_W-1:0];
             end else begin
-                baddr = addr[W_ADDR_W-1:3];
-                case (addr[2:0])
-                    3'd0: read_w_shadow = w_shadow_b0[baddr];
-                    3'd1: read_w_shadow = w_shadow_b1[baddr];
-                    3'd2: read_w_shadow = w_shadow_b2[baddr];
-                    3'd3: read_w_shadow = w_shadow_b3[baddr];
-                    3'd4: read_w_shadow = w_shadow_b4[baddr];
-                    3'd5: read_w_shadow = w_shadow_b5[baddr];
-                    3'd6: read_w_shadow = w_shadow_b6[baddr];
-                    default: read_w_shadow = w_shadow_b7[baddr];
-                endcase
+                /* verilator lint_off WIDTHEXPAND */
+                w_sh_we[a_wsh[TW_BANK_SEL_W-1:0]] = 1'b1;
+                w_sh_waddr = a_wsh[W_ADDR_W-1:TW_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
             end
         end
-    endfunction
 
-    function signed [OPT_STATE_WIDTH-1:0] read_vw_mem;
-        input [W_ADDR_W-1:0] addr;
-        reg [TW_BADDR_W-1:0] baddr;
-        begin
+        // w_shadow read
+        if (ctrl_dp_w_rd_en) begin
             if (TW_NBANKS == 1) begin
-                read_vw_mem = vw_mem_b0[addr[TW_BADDR_W-1:0]];
+                w_sh_re[0] = 1'b1;
+                w_sh_raddr = ctrl_dp_w_rd_addr[TW_BADDR_W-1:0];
             end else begin
-                baddr = addr[W_ADDR_W-1:3];
-                case (addr[2:0])
-                    3'd0: read_vw_mem = vw_mem_b0[baddr];
-                    3'd1: read_vw_mem = vw_mem_b1[baddr];
-                    3'd2: read_vw_mem = vw_mem_b2[baddr];
-                    3'd3: read_vw_mem = vw_mem_b3[baddr];
-                    3'd4: read_vw_mem = vw_mem_b4[baddr];
-                    3'd5: read_vw_mem = vw_mem_b5[baddr];
-                    3'd6: read_vw_mem = vw_mem_b6[baddr];
-                    default: read_vw_mem = vw_mem_b7[baddr];
-                endcase
+                /* verilator lint_off WIDTHEXPAND */
+                w_sh_re[ctrl_dp_w_rd_addr[TW_BANK_SEL_W-1:0]] = 1'b1;
+                w_sh_raddr = ctrl_dp_w_rd_addr[W_ADDR_W-1:TW_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
+            end
+        end else if (dp_state == DP_OPT && !dp_sub_wait && !dp_ram_wait && !dp_phase_b) begin
+            if (TW_NBANKS == 1) begin
+                w_sh_re[0] = 1'b1;
+                w_sh_raddr = opt_idx[TW_BADDR_W-1:0];
+            end else begin
+                /* verilator lint_off WIDTHEXPAND */
+                w_sh_re[opt_idx[TW_BANK_SEL_W-1:0]] = 1'b1;
+                w_sh_raddr = opt_idx[W_ADDR_W-1:TW_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
             end
         end
-    endfunction
 
-    function [GRAD_WIDTH-1:0] read_wg0_buf;
-        input [W0_ADDR_W-1:0] addr;
-        reg [W0_BADDR_W-1:0] baddr;
-        begin
+        // vw_mem write
+        if (vw_mom_wr) begin
+            vw_wdata = mom_out_m;
+            if (TW_NBANKS == 1) begin
+                vw_we[0] = 1'b1;
+                vw_waddr = opt_idx[TW_BADDR_W-1:0];
+            end else begin
+                /* verilator lint_off WIDTHEXPAND */
+                vw_we[opt_idx[TW_BANK_SEL_W-1:0]] = 1'b1;
+                vw_waddr = opt_idx[W_ADDR_W-1:TW_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
+            end
+        end
+
+        // vw_mem read
+        if ((dp_state == DP_MOM || dp_state == DP_OPT) && !dp_sub_wait && !dp_ram_wait && !dp_phase_b) begin
+            if (TW_NBANKS == 1) begin
+                vw_re[0] = 1'b1;
+                vw_raddr = opt_idx[TW_BADDR_W-1:0];
+            end else begin
+                /* verilator lint_off WIDTHEXPAND */
+                vw_re[opt_idx[TW_BANK_SEL_W-1:0]] = 1'b1;
+                vw_raddr = opt_idx[W_ADDR_W-1:TW_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
+            end
+        end
+
+        // wg0_buf write
+        if (wg0_bwd_wr) begin
+            wg0_wdata = b0_wg_d;
             if (W0_NBANKS == 1) begin
-                read_wg0_buf = wg0_buf_b0[addr[W0_BADDR_W-1:0]];
+                wg0_we[0] = 1'b1;
+                wg0_waddr = dp_wg_idx[W0_BADDR_W-1:0];
             end else begin
-                baddr = addr[W0_ADDR_W-1:3];
-                case (addr[2:0])
-                    3'd0: read_wg0_buf = wg0_buf_b0[baddr];
-                    3'd1: read_wg0_buf = wg0_buf_b1[baddr];
-                    3'd2: read_wg0_buf = wg0_buf_b2[baddr];
-                    3'd3: read_wg0_buf = wg0_buf_b3[baddr];
-                    3'd4: read_wg0_buf = wg0_buf_b4[baddr];
-                    3'd5: read_wg0_buf = wg0_buf_b5[baddr];
-                    3'd6: read_wg0_buf = wg0_buf_b6[baddr];
-                    default: read_wg0_buf = wg0_buf_b7[baddr];
-                endcase
+                /* verilator lint_off WIDTHEXPAND */
+                wg0_we[dp_wg_idx[W0_BANK_SEL_W-1:0]] = 1'b1;
+                wg0_waddr = dp_wg_idx[W0_ADDR_W-1:W0_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
             end
         end
-    endfunction
 
-    /* verilator lint_on WIDTHEXPAND */
+        // wg0_buf read
+        if ((dp_state == DP_MOM || dp_state == DP_OPT) && !dp_sub_wait && !dp_ram_wait && !dp_phase_b && (opt_idx < W0_DEPTH[15:0])) begin
+            if (W0_NBANKS == 1) begin
+                wg0_re[0] = 1'b1;
+                wg0_raddr = opt_idx[W0_BADDR_W-1:0];
+            end else begin
+                /* verilator lint_off WIDTHEXPAND */
+                wg0_re[opt_idx[W0_BANK_SEL_W-1:0]] = 1'b1;
+                wg0_raddr = opt_idx[W0_ADDR_W-1:W0_BANK_SEL_W];
+                /* verilator lint_on WIDTHEXPAND */
+            end
+        end
+    end
     // -------------------------------------------------------------------------
     // Controller & Control-plane modules
     // -------------------------------------------------------------------------
@@ -850,6 +946,12 @@ module ft_mlp_trainer #(
         end
     endgenerate
 
+    always @(*) begin
+        /* verilator lint_off WIDTHEXPAND */
+        w_rd_data = (TW_NBANKS == 1) ? w_sh_rdata[0] : w_sh_rdata[w_sh_rd_bank_q];
+        /* verilator lint_on WIDTHEXPAND */
+    end
+
     integer zi;
     always @(posedge clk) begin
         if (rst) begin
@@ -862,6 +964,10 @@ module ft_mlp_trainer #(
             x_wr_idx        <= 16'd0;
             y_wr_idx        <= 16'd0;
             dp_sub_wait     <= 1'b0;
+            dp_ram_wait     <= 1'b0;
+            w_sh_rd_bank_q  <= {TW_BANK_SEL_W{1'b0}};
+            vw_rd_bank_q    <= {TW_BANK_SEL_W{1'b0}};
+            wg0_rd_bank_q   <= {W0_BANK_SEL_W{1'b0}};
             dp_phase_b      <= 1'b0;
             dp_bwd1_sent    <= 1'b0;
             fwd_done_r      <= 1'b0;
@@ -929,16 +1035,9 @@ module ft_mlp_trainer #(
             dp_w_data       <= {WEIGHT_WIDTH{1'b0}};
             dp_b_data       <= {WEIGHT_WIDTH{1'b0}};
             w_rd_valid      <= 1'b0;
-            w_rd_data       <= {WEIGHT_WIDTH{1'b0}};
             b_rd_valid      <= 1'b0;
             b_rd_data       <= {WEIGHT_WIDTH{1'b0}};
             b_err_sticky    <= 1'b0;
-            if (TW_NBANKS == 1) begin
-                for (zi = 0; zi < TOTAL_W; zi = zi + 1) begin
-                    w_shadow_b0[zi] <= {WEIGHT_WIDTH{1'b0}};
-                    vw_mem_b0[zi]   <= {OPT_STATE_WIDTH{1'b0}};
-                end
-            end
             for (zi = 0; zi < TOTAL_B; zi = zi + 1) begin
                 b_shadow[zi] <= {WEIGHT_WIDTH{1'b0}};
                 vb_mem[zi]   <= {OPT_STATE_WIDTH{1'b0}};
@@ -967,29 +1066,6 @@ module ft_mlp_trainer #(
                 b_err_sticky <= 1'b1;
             end
 
-            if (ctrl_dp_w_wr_en || ((dp_state == DP_OPT) && dp_sub_wait && (use_momentum ? sgd_m_ov : sgd_p_ov) && !dp_phase_b)) begin : blk_w_shadow_wr
-                reg [W_ADDR_W-1:0] w_sh_addr;
-                reg signed [WEIGHT_WIDTH-1:0] w_sh_data;
-                w_sh_addr = ctrl_dp_w_wr_en ? ctrl_dp_w_wr_addr : opt_idx[W_ADDR_W-1:0];
-                w_sh_data = ctrl_dp_w_wr_en ? $signed(ctrl_dp_w_wr_data) : $signed(use_momentum ? sgd_m_ow : sgd_p_ow);
-                if (TW_NBANKS == 1) begin
-                    w_shadow_b0[w_sh_addr[TW_BADDR_W-1:0]] <= w_sh_data;
-                end else begin
-                    /* verilator lint_off WIDTHEXPAND */
-                    case (w_sh_addr[2:0])
-                        3'd0: w_shadow_b0[w_sh_addr[W_ADDR_W-1:3]] <= w_sh_data;
-                        3'd1: w_shadow_b1[w_sh_addr[W_ADDR_W-1:3]] <= w_sh_data;
-                        3'd2: w_shadow_b2[w_sh_addr[W_ADDR_W-1:3]] <= w_sh_data;
-                        3'd3: w_shadow_b3[w_sh_addr[W_ADDR_W-1:3]] <= w_sh_data;
-                        3'd4: w_shadow_b4[w_sh_addr[W_ADDR_W-1:3]] <= w_sh_data;
-                        3'd5: w_shadow_b5[w_sh_addr[W_ADDR_W-1:3]] <= w_sh_data;
-                        3'd6: w_shadow_b6[w_sh_addr[W_ADDR_W-1:3]] <= w_sh_data;
-                        default: w_shadow_b7[w_sh_addr[W_ADDR_W-1:3]] <= w_sh_data;
-                    endcase
-                    /* verilator lint_on WIDTHEXPAND */
-                end
-            end
-
             // Host weight & bias writes/reads when !busy
             if (ctrl_dp_w_wr_en) begin
                 if (host_w_wr_is_l0) begin
@@ -1007,8 +1083,8 @@ module ft_mlp_trainer #(
                 end
             end
             if (ctrl_dp_w_rd_en) begin
-                w_rd_valid <= 1'b1;
-                w_rd_data  <= read_w_shadow(ctrl_dp_w_rd_addr);
+                w_rd_valid     <= 1'b1;
+                w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : ctrl_dp_w_rd_addr[TW_BANK_SEL_W-1:0];
             end
             if (!busy && (USE_BIAS != 0) && !b_err_w) begin
                 if (b_wr_en) begin
@@ -1287,22 +1363,6 @@ module ft_mlp_trainer #(
                         end
                     end
                     if (b0_wg_v) begin
-                        if (W0_NBANKS == 1) begin
-                            wg0_buf_b0[dp_wg_idx[W0_BADDR_W-1:0]] <= b0_wg_d;
-                        end else begin
-                            /* verilator lint_off WIDTHEXPAND */
-                            case (dp_wg_idx[2:0])
-                                3'd0: wg0_buf_b0[dp_wg_idx[W0_ADDR_W-1:3]] <= b0_wg_d;
-                                3'd1: wg0_buf_b1[dp_wg_idx[W0_ADDR_W-1:3]] <= b0_wg_d;
-                                3'd2: wg0_buf_b2[dp_wg_idx[W0_ADDR_W-1:3]] <= b0_wg_d;
-                                3'd3: wg0_buf_b3[dp_wg_idx[W0_ADDR_W-1:3]] <= b0_wg_d;
-                                3'd4: wg0_buf_b4[dp_wg_idx[W0_ADDR_W-1:3]] <= b0_wg_d;
-                                3'd5: wg0_buf_b5[dp_wg_idx[W0_ADDR_W-1:3]] <= b0_wg_d;
-                                3'd6: wg0_buf_b6[dp_wg_idx[W0_ADDR_W-1:3]] <= b0_wg_d;
-                                default: wg0_buf_b7[dp_wg_idx[W0_ADDR_W-1:3]] <= b0_wg_d;
-                            endcase
-                            /* verilator lint_on WIDTHEXPAND */
-                        end
                         dp_wg_idx          <= dp_wg_idx + 16'd1;
                         if (b0_sat) bwd_sat_r <= 1'b1;
                     end
@@ -1318,18 +1378,26 @@ module ft_mlp_trainer #(
 
                 DP_MOM: begin
                     if (!dp_sub_wait) begin
-                        dp_sub_wait <= 1'b1;
-                        mom_in_v    <= 1'b1;
-                        if (!dp_phase_b) begin
-                            mom_in_m <= read_vw_mem(opt_idx[W_ADDR_W-1:0]);
-                            if (opt_idx < W0_DEPTH[15:0]) begin
-                                mom_in_g <= read_wg0_buf(opt_idx[W0_ADDR_W-1:0]);
-                                mom_frz  <= opt_freeze || eff_fmask[0];
-                            end else begin
-                                mom_in_g <= wg1_buf[opt_idx - W0_DEPTH[15:0]];
-                                mom_frz  <= opt_freeze || eff_fmask_2b[1];
-                            end
+                        if (!dp_phase_b && !dp_ram_wait) begin
+                            dp_ram_wait   <= 1'b1;
+                            vw_rd_bank_q  <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : opt_idx[TW_BANK_SEL_W-1:0];
+                            wg0_rd_bank_q <= (W0_NBANKS == 1) ? {W0_BANK_SEL_W{1'b0}} : opt_idx[W0_BANK_SEL_W-1:0];
                         end else begin
+                            dp_ram_wait <= 1'b0;
+                            dp_sub_wait <= 1'b1;
+                            mom_in_v    <= 1'b1;
+                            if (!dp_phase_b) begin
+                                /* verilator lint_off WIDTHEXPAND */
+                                mom_in_m <= (TW_NBANKS == 1) ? $signed(vw_rdata[0]) : $signed(vw_rdata[vw_rd_bank_q]);
+                                if (opt_idx < W0_DEPTH[15:0]) begin
+                                    mom_in_g <= (W0_NBANKS == 1) ? wg0_rdata[0] : wg0_rdata[wg0_rd_bank_q];
+                                    mom_frz  <= opt_freeze || eff_fmask[0];
+                                end else begin
+                                    mom_in_g <= wg1_buf[opt_idx - W0_DEPTH[15:0]];
+                                    mom_frz  <= opt_freeze || eff_fmask_2b[1];
+                                end
+                                /* verilator lint_on WIDTHEXPAND */
+                            end else begin
                             mom_in_m <= vb_mem[opt_idx[B_ADDR_W-1:0]];
                             if (opt_idx < OUT0[15:0]) begin
                                 mom_in_g <= (NUM_LAYERS == 2) ? g0_buf[opt_idx[B0_ADDR_W-1:0]] : lgrad_buf[opt_idx[B0_ADDR_W-1:0]];
@@ -1339,26 +1407,11 @@ module ft_mlp_trainer #(
                                 mom_frz  <= opt_freeze || eff_fmask_2b[1];
                             end
                         end
+                        end
                     end else if (mom_out_v) begin
                         dp_sub_wait <= 1'b0;
                         if (mom_out_sat) mom_sat_r <= 1'b1;
                         if (!dp_phase_b) begin
-                            if (TW_NBANKS == 1) begin
-                                vw_mem_b0[opt_idx[TW_BADDR_W-1:0]] <= $signed(mom_out_m);
-                            end else begin
-                                /* verilator lint_off WIDTHEXPAND */
-                                case (opt_idx[2:0])
-                                    3'd0: vw_mem_b0[opt_idx[W_ADDR_W-1:3]] <= $signed(mom_out_m);
-                                    3'd1: vw_mem_b1[opt_idx[W_ADDR_W-1:3]] <= $signed(mom_out_m);
-                                    3'd2: vw_mem_b2[opt_idx[W_ADDR_W-1:3]] <= $signed(mom_out_m);
-                                    3'd3: vw_mem_b3[opt_idx[W_ADDR_W-1:3]] <= $signed(mom_out_m);
-                                    3'd4: vw_mem_b4[opt_idx[W_ADDR_W-1:3]] <= $signed(mom_out_m);
-                                    3'd5: vw_mem_b5[opt_idx[W_ADDR_W-1:3]] <= $signed(mom_out_m);
-                                    3'd6: vw_mem_b6[opt_idx[W_ADDR_W-1:3]] <= $signed(mom_out_m);
-                                    default: vw_mem_b7[opt_idx[W_ADDR_W-1:3]] <= $signed(mom_out_m);
-                                endcase
-                                /* verilator lint_on WIDTHEXPAND */
-                            end
                             if (opt_idx == TOTAL_W[15:0] - 16'd1) begin
                                 if (USE_BIAS != 0) begin
                                     dp_phase_b <= 1'b1;
@@ -1384,19 +1437,28 @@ module ft_mlp_trainer #(
 
                 DP_OPT: begin
                     if (!dp_sub_wait) begin
-                        dp_sub_wait <= 1'b1;
-                        if (use_momentum) sgd_m_v <= 1'b1; else sgd_p_v <= 1'b1;
-                        if (!dp_phase_b) begin
-                            sgd_w_in <= read_w_shadow(opt_idx[W_ADDR_W-1:0]);
-                            sgd_m_in <= read_vw_mem(opt_idx[W_ADDR_W-1:0]);
-                            if (opt_idx < W0_DEPTH[15:0]) begin
-                                sgd_g_in <= read_wg0_buf(opt_idx[W0_ADDR_W-1:0]);
-                                sgd_frz  <= opt_freeze || eff_fmask[0];
-                            end else begin
-                                sgd_g_in <= wg1_buf[opt_idx - W0_DEPTH[15:0]];
-                                sgd_frz  <= opt_freeze || eff_fmask_2b[1];
-                            end
+                        if (!dp_phase_b && !dp_ram_wait) begin
+                            dp_ram_wait    <= 1'b1;
+                            w_sh_rd_bank_q <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : opt_idx[TW_BANK_SEL_W-1:0];
+                            vw_rd_bank_q   <= (TW_NBANKS == 1) ? {TW_BANK_SEL_W{1'b0}} : opt_idx[TW_BANK_SEL_W-1:0];
+                            wg0_rd_bank_q  <= (W0_NBANKS == 1) ? {W0_BANK_SEL_W{1'b0}} : opt_idx[W0_BANK_SEL_W-1:0];
                         end else begin
+                            dp_ram_wait <= 1'b0;
+                            dp_sub_wait <= 1'b1;
+                            if (use_momentum) sgd_m_v <= 1'b1; else sgd_p_v <= 1'b1;
+                            if (!dp_phase_b) begin
+                                /* verilator lint_off WIDTHEXPAND */
+                                sgd_w_in <= (TW_NBANKS == 1) ? $signed(w_sh_rdata[0]) : $signed(w_sh_rdata[w_sh_rd_bank_q]);
+                                sgd_m_in <= (TW_NBANKS == 1) ? $signed(vw_rdata[0]) : $signed(vw_rdata[vw_rd_bank_q]);
+                                if (opt_idx < W0_DEPTH[15:0]) begin
+                                    sgd_g_in <= (W0_NBANKS == 1) ? wg0_rdata[0] : wg0_rdata[wg0_rd_bank_q];
+                                    sgd_frz  <= opt_freeze || eff_fmask[0];
+                                end else begin
+                                    sgd_g_in <= wg1_buf[opt_idx - W0_DEPTH[15:0]];
+                                    sgd_frz  <= opt_freeze || eff_fmask_2b[1];
+                                end
+                                /* verilator lint_on WIDTHEXPAND */
+                            end else begin
                             sgd_w_in <= b_shadow[opt_idx[B_ADDR_W-1:0]];
                             sgd_m_in <= vb_mem[opt_idx[B_ADDR_W-1:0]];
                             if (opt_idx < OUT0[15:0]) begin
@@ -1406,6 +1468,7 @@ module ft_mlp_trainer #(
                                 sgd_g_in <= lgrad_buf[opt_idx - OUT0[15:0]];
                                 sgd_frz  <= opt_freeze || eff_fmask_2b[1];
                             end
+                        end
                         end
                     end else if (use_momentum ? sgd_m_ov : sgd_p_ov) begin : blk_opt_done
                         reg [WEIGHT_WIDTH-1:0] w_new_v;

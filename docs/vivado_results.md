@@ -19,7 +19,7 @@
 | Config | Status | LUTs | FF | Slice | BRAM | DSP |
 |---|---|---:|---:|---:|---:|---:|
 | `small_regression` | `SYNTHESIZED (Vivado)` | 2844 (4.49%) | 3927 (3.10%) | N/A | 0 (0.00%) | 8 (3.33%) |
-| `mnist_scale` | `SYNTHESIZED (Vivado)` | 156153 (246.30%) | 62183 (49.04%) | N/A | 130 (96.30%) | 10 (4.17%) |
+| `mnist_scale` | `SYNTHESIZED (Vivado)` | 196260 (309.56%) | 62829 (49.55%) | N/A | 128 (94.81%) | 10 (4.17%) |
 
 ## Post-Implementation Resource Estimates (`opt/place/route_design`)
 
@@ -40,7 +40,7 @@
 | Config | Total On-Chip (W) | Dynamic (W) | Static (W) |
 |---|---:|---:|---:|
 | `small_regression` | 0.118 | 0.034 | 0.084 |
-| `mnist_scale` | 0.639 | 0.547 | 0.092 |
+| `mnist_scale` | 0.552 | 0.460 | 0.092 |
 
 ## Raw Report Directories
 

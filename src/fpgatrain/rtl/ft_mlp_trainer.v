@@ -236,7 +236,25 @@ module ft_mlp_trainer #(
     reg signed [OPT_STATE_WIDTH-1:0] vb_mem   [0:TOTAL_B-1];
 
     // Per-sample datapath buffers
-    reg [ACT_WIDTH-1:0]  x_buf      [0:IN_DIM-1];
+    localparam integer IN_ADDR_W = (IN_DIM <= 1) ? 1 : $clog2(IN_DIM);
+    reg                  x_ram_re;
+    reg  [IN_ADDR_W-1:0] x_ram_raddr;
+    wire [ACT_WIDTH-1:0] x_ram_rdata;
+
+    ft_sync_ram #(
+        .DATA_WIDTH (ACT_WIDTH),
+        .DEPTH      (IN_DIM),
+        .ADDR_WIDTH (IN_ADDR_W)
+    ) u_x_ram (
+        .clk     (clk),
+        .we      (dp_x_wr),
+        .wr_addr (x_wr_idx[IN_ADDR_W-1:0]),
+        .wr_data (dp_x_data),
+        .re      (x_ram_re),
+        .rd_addr (x_ram_raddr),
+        .rd_data (x_ram_rdata)
+    );
+
     reg [ACT_WIDTH-1:0]  y_buf      [0:OUT_DIM-1];
     reg [ACT_WIDTH-1:0]  h0_buf     [0:OUT0-1];
     reg [ACT_WIDTH-1:0]  pred_buf   [0:OUT_DIM-1];
@@ -250,6 +268,15 @@ module ft_mlp_trainer #(
     wire vw_mom_wr   = (dp_state == DP_MOM) && dp_sub_wait && mom_out_v && !dp_phase_b;
 
     always @(*) begin
+        x_ram_re    = 1'b1;
+        if (dp_state == DP_FWD0 && f0_act_v && f0_act_r) begin
+            x_ram_raddr = dp_idx[IN_ADDR_W-1:0] + {{(IN_ADDR_W-1){1'b0}}, 1'b1};
+        end else if (dp_state == DP_BWD0 && b0_act_v && b0_act_r) begin
+            x_ram_raddr = dp_idx[IN_ADDR_W-1:0] + {{(IN_ADDR_W-1){1'b0}}, 1'b1};
+        end else begin
+            x_ram_raddr = {IN_ADDR_W{1'b0}};
+        end
+
         w_sh_we    = {TW_NBANKS{1'b0}};
         w_sh_waddr = {TW_BADDR_W{1'b0}};
         w_sh_wdata = {WEIGHT_WIDTH{1'b0}};
@@ -1088,7 +1115,6 @@ module ft_mlp_trainer #(
             /* verilator lint_off WIDTHTRUNC */
             // Capture incoming x and y streams
             if (dp_x_valid && dp_x_ready) begin
-                x_buf[x_wr_idx] <= dp_x_data;
                 x_wr_idx <= (x_wr_idx == IN_DIM[15:0] - 16'd1) ? 16'd0 : (x_wr_idx + 16'd1);
             end
             if (dp_y_valid && dp_y_ready) begin
@@ -1112,7 +1138,7 @@ module ft_mlp_trainer #(
                         dp_out_idx <= 16'd0;
                         fwd_sat_r  <= 1'b0;
                         f0_act_v   <= 1'b1;
-                        f0_act_d   <= x_buf[0];
+                        f0_act_d   <= x_ram_rdata;
                         f0_clr     <= 1'b1;
                         f0_last    <= (IN_DIM == 1);
                         dp_state   <= DP_FWD0;
@@ -1143,7 +1169,7 @@ module ft_mlp_trainer #(
                             dp_state  <= DP_BWD1;
                         end else begin
                             b0_act_v  <= 1'b1;
-                            b0_act_d  <= x_buf[0];
+                            b0_act_d  <= x_ram_rdata;
                             b0_gout_v <= 1'b1;
                             b0_gout_d <= lgrad_buf[0];
                             b0_last   <= (OUT_DIM == 1);
@@ -1172,7 +1198,7 @@ module ft_mlp_trainer #(
                             f0_act_v <= 1'b0;
                         end else begin
                             dp_idx   <= dp_idx + 16'd1;
-                            f0_act_d <= x_buf[dp_idx + 16'd1];
+                            f0_act_d <= x_ram_rdata;
                             f0_clr   <= 1'b0;
                             f0_last  <= ((dp_idx + 16'd1) == (IN_DIM[15:0] - 16'd1));
                         end
@@ -1311,7 +1337,7 @@ module ft_mlp_trainer #(
                             dp_wg_idx    <= 16'd0;
                             dp_gin_idx   <= 16'd0;
                             b0_act_v     <= 1'b1;
-                            b0_act_d     <= x_buf[0];
+                            b0_act_d     <= x_ram_rdata;
                             b0_gout_v    <= 1'b1;
                             b0_gout_d    <= (dp_gin_idx == 16'd1) ? rg0_out_d : g0_buf[0];
                             b0_last      <= (OUT0 == 1);
@@ -1325,7 +1351,7 @@ module ft_mlp_trainer #(
                         if (dp_idx == IN_DIM[15:0] - 16'd1) b0_act_v <= 1'b0;
                         else begin
                             dp_idx   <= dp_idx + 16'd1;
-                            b0_act_d <= x_buf[dp_idx + 16'd1];
+                            b0_act_d <= x_ram_rdata;
                         end
                     end
                     if (b0_gout_v && b0_gout_r) begin

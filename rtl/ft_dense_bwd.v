@@ -144,7 +144,24 @@ module ft_dense_bwd #(
     localparam integer W_BANK_SEL_W = (W_NBANKS <= 1) ? 1 : $clog2(W_NBANKS);
     localparam integer W_RAMS       = (W_NBANKS > 1) ? W_NBANKS : P;
 
-    reg signed [ACT_WIDTH-1:0]      act_mem  [0:IN_DIM-1];
+    wire                  act_ram_we    = ((state == ST_IDLE) || (state == ST_LOAD)) && act_valid && act_ready;
+    wire [IN_IDX_W-1:0]   act_ram_waddr = (state == ST_IDLE) ? {IN_IDX_W{1'b0}} : in_idx;
+    reg  [IN_IDX_W-1:0]   act_ram_raddr;
+    wire [ACT_WIDTH-1:0]  act_ram_rdata;
+
+    ft_sync_ram #(
+        .DATA_WIDTH (ACT_WIDTH),
+        .DEPTH      (IN_DIM),
+        .ADDR_WIDTH (IN_IDX_W)
+    ) u_act_ram (
+        .clk     (clk),
+        .we      (act_ram_we),
+        .wr_addr (act_ram_waddr),
+        .wr_data (act_data),
+        .re      (1'b1),
+        .rd_addr (act_ram_raddr),
+        .rd_data (act_ram_rdata)
+    );
     reg signed [GRAD_OUT_WIDTH-1:0] gout_mem [0:OUT_DIM-1];
 
     reg  [W_NBANKS-1:0]             w_bank_we;
@@ -207,6 +224,14 @@ module ft_dense_bwd #(
     reg [TILE_IDX_W-1:0] next_tile_idx;
 
     always @(*) begin
+        if (state == ST_WG_OUT && weight_grad_ready) begin
+            act_ram_raddr = (in_idx == (IN_DIM[IN_IDX_W-1:0] - {{(IN_IDX_W-1){1'b0}}, 1'b1})) ? {IN_IDX_W{1'b0}} : (in_idx + {{(IN_IDX_W-1){1'b0}}, 1'b1});
+        end else if (state == ST_WG_REQ) begin
+            act_ram_raddr = in_idx;
+        end else begin
+            act_ram_raddr = {IN_IDX_W{1'b0}};
+        end
+
         w_bank_we     = {W_NBANKS{1'b0}};
         w_bank_waddr  = {W_BADDR_W{1'b0}};
         w_ram_re      = {W_RAMS{1'b0}};
@@ -310,7 +335,7 @@ module ft_dense_bwd #(
     wire [WEIGHT_GRAD_WIDTH-1:0] wg_req_out_data;
     wire                         wg_req_sat_flag;
 
-    wire signed [DW_PROD_W-1:0] wg_prod_s = act_mem[in_idx] * gout_mem[out_idx];
+    wire signed [DW_PROD_W-1:0] wg_prod_s = $signed(act_ram_rdata) * gout_mem[out_idx];
     assign wg_prod_u = wg_prod_s;
 
     generate
@@ -592,7 +617,6 @@ module ft_dense_bwd #(
                         sat_flag             <= 1'b0;
 
                         if (act_hs_w) begin
-                            act_mem[0] <= $signed(act_data);
                             if (IN_DIM == 1) begin
                                 act_done_q <= 1'b1;
                             end else begin
@@ -623,7 +647,6 @@ module ft_dense_bwd #(
 
                 ST_LOAD: begin
                     if (act_hs_w) begin
-                        act_mem[in_idx] <= $signed(act_data);
                         if ({{(32-IN_IDX_W){1'b0}}, in_idx} == (IN_DIM - 1)) begin
                             act_done_q <= 1'b1;
                         end else begin

@@ -132,7 +132,30 @@ module ft_dense_fwd #(
     localparam integer W_BADDR_W    = (W_BANK_DEPTH <= 1) ? 1 : $clog2(W_BANK_DEPTH);
     localparam integer W_BANK_SEL_W = (W_NBANKS <= 1) ? 1 : $clog2(W_NBANKS);
 
-    reg signed [ACT_WIDTH-1:0]    act_mem  [0:IN_DIM-1];
+    wire                  act_ram_we    = ((state == ST_IDLE) || (state == ST_LOAD)) && act_valid && act_ready;
+    wire [IN_IDX_W-1:0]   act_ram_waddr = (state == ST_IDLE) ? {IN_IDX_W{1'b0}} : in_cnt;
+    reg  [P-1:0]          act_ram_re;
+    reg  [IN_IDX_W-1:0]   act_ram_raddr [0:P-1];
+    wire [ACT_WIDTH-1:0]  act_ram_rdata [0:P-1];
+
+    genvar ga;
+    generate
+        for (ga = 0; ga < P; ga = ga + 1) begin : gen_act_ram
+            ft_sync_ram #(
+                .DATA_WIDTH (ACT_WIDTH),
+                .DEPTH      (IN_DIM),
+                .ADDR_WIDTH (IN_IDX_W)
+            ) u_act_ram (
+                .clk     (clk),
+                .we      (act_ram_we),
+                .wr_addr (act_ram_waddr),
+                .wr_data (act_data),
+                .re      (act_ram_re[ga]),
+                .rd_addr (act_ram_raddr[ga]),
+                .rd_data (act_ram_rdata[ga])
+            );
+        end
+    endgenerate
     reg signed [WEIGHT_WIDTH-1:0] b_mem    [0:OUT_DIM-1];
     reg signed [ACC_WIDTH-1:0]    acc_mem  [0:OUT_DIM-1];
     reg                           sat_mem  [0:OUT_DIM-1];
@@ -189,6 +212,10 @@ module ft_dense_fwd #(
         for (wb_i = 0; wb_i < W_NBANKS; wb_i = wb_i + 1) begin
             w_bank_raddr[wb_i] = {W_BADDR_W{1'b0}};
         end
+        act_ram_re = {P{1'b0}};
+        for (wk_i = 0; wk_i < P; wk_i = wk_i + 1) begin
+            act_ram_raddr[wk_i] = {IN_IDX_W{1'b0}};
+        end
 
         if (!busy && w_wr_en) begin
             if (W_NBANKS == 1) begin
@@ -235,6 +262,8 @@ module ft_dense_fwd #(
             for (wk_i = 0; wk_i < P; wk_i = wk_i + 1) begin
                 if (($unsigned(next_tile_idx) * P + wk_i) < IN_DIM) begin
                     /* verilator lint_off WIDTHTRUNC */
+                    act_ram_re[wk_i]    = 1'b1;
+                    act_ram_raddr[wk_i] = ($unsigned(next_tile_idx) * P) + wk_i;
                     w_next_idx = ($unsigned(next_out_idx) * IN_DIM) + ($unsigned(next_tile_idx) * P) + wk_i;
                     /* verilator lint_on WIDTHTRUNC */
                     if (W_NBANKS == 1) begin
@@ -351,7 +380,7 @@ module ft_dense_fwd #(
             idx_a = ($unsigned(tile_idx) * P) + k;
             if (idx_a < IN_DIM) begin
                 idx_w = ($unsigned(out_idx) * IN_DIM) + idx_a;
-                a_op  = act_mem[idx_a];
+                a_op  = $signed(act_ram_rdata[k]);
                 w_op  = (EXT_W_PORT != 0) ? $signed(ext_w_rdata) : $signed(w_bank_rdata[w_rd_bank_q[k]]);
                 prod_k = a_op * w_op;
 
@@ -508,7 +537,6 @@ module ft_dense_fwd #(
             case (state)
                 ST_IDLE: begin
                     if (act_valid && act_ready) begin
-                        act_mem[0]   <= $signed(act_data);
                         pass_clear_q <= clear_acc;
                         out_idx      <= {B_ADDR_WIDTH{1'b0}};
                         tile_idx     <= {TILE_IDX_W{1'b0}};
@@ -523,7 +551,6 @@ module ft_dense_fwd #(
 
                 ST_LOAD: begin
                     if (act_valid && act_ready) begin
-                        act_mem[in_cnt] <= $signed(act_data);
                         if (last_act || ({{(32-IN_IDX_W){1'b0}}, in_cnt} == (IN_DIM - 1))) begin
                             out_idx  <= {B_ADDR_WIDTH{1'b0}};
                             tile_idx <= {TILE_IDX_W{1'b0}};

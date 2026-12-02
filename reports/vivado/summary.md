@@ -19,28 +19,28 @@
 | Config | Status | LUTs | FF | Slice | BRAM | DSP |
 |---|---|---:|---:|---:|---:|---:|
 | `small_regression` | `SYNTHESIZED (Vivado)` | 2409 (3.80%) | 2635 (2.08%) | N/A | 0 (0.00%) | 8 (3.33%) |
-| `mnist_scale` | `SYNTHESIZED (Vivado)` | 14952 (23.58%) | 19331 (15.25%) | N/A | 117 (86.67%) | 9 (3.75%) |
+| `mnist_scale` | `SYNTHESIZED (Vivado)` | 14947 (23.58%) | 19255 (15.19%) | N/A | 117 (86.67%) | 9 (3.75%) |
 
 ## Post-Implementation Resource Estimates (`opt/place/route_design`)
 
 | Config | Status | LUTs | FF | Slice | BRAM | DSP |
 |---|---|---:|---:|---:|---:|---:|
 | `small_regression` | `IMPLEMENTED (Vivado)` | 2340 (3.69%) | 2635 (2.08%) | 1134 | 0 (0.00%) | 8 (3.33%) |
-| `mnist_scale` | `IMPLEMENTED (Vivado)` | 14739 (23.25%) | 19457 (15.34%) | 8810 | 117 (86.67%) | 9 (3.75%) |
+| `mnist_scale` | `IMPLEMENTED (Vivado)` | 14748 (23.26%) | 19346 (15.26%) | 8520 | 117 (86.67%) | 9 (3.75%) |
 
 ## Timing Estimates (100 MHz Generic Clock)
 
 | Config | WNS (ns) | WHS (ns) |
 |---|---:|---:|
 | `small_regression` | 0.112 | 0.073 |
-| `mnist_scale` | -1.992 | 0.074 |
+| `mnist_scale` | -4.942 | 0.028 |
 
 ## Power Estimates (Vivado `report_power`)
 
 | Config | Total On-Chip (W) | Dynamic (W) | Static (W) |
 |---|---:|---:|---:|
 | `small_regression` | 0.113 | 0.029 | 0.084 |
-| `mnist_scale` | 0.185 | 0.095 | 0.090 |
+| `mnist_scale` | 0.207 | 0.117 | 0.090 |
 
 ## Raw Report Directories
 

@@ -203,6 +203,8 @@ module ft_dense_fwd #(
     integer wb_i, wk_i;
     reg [ADDR_WIDTH-1:0] w_next_idx;
     reg [B_ADDR_WIDTH-1:0] next_out_idx;
+    reg [ADDR_WIDTH-1:0]   out_base_q;
+    reg [ADDR_WIDTH-1:0]   next_out_base;
     reg [TILE_IDX_W-1:0]   next_tile_idx;
 
     always @(*) begin
@@ -210,6 +212,7 @@ module ft_dense_fwd #(
         w_bank_waddr  = {W_BADDR_W{1'b0}};
         w_bank_re     = {W_NBANKS{1'b0}};
         next_out_idx  = {B_ADDR_WIDTH{1'b0}};
+        next_out_base = {ADDR_WIDTH{1'b0}};
         next_tile_idx = {TILE_IDX_W{1'b0}};
         w_next_idx    = {ADDR_WIDTH{1'b0}};
         for (wb_i = 0; wb_i < W_NBANKS; wb_i = wb_i + 1) begin
@@ -252,12 +255,19 @@ module ft_dense_fwd #(
             end
         end else begin
             next_out_idx  = out_idx;
+            next_out_base = out_base_q;
             next_tile_idx = tile_idx;
             if (state == ST_IDLE || state == ST_LOAD) begin
                 next_out_idx  = {B_ADDR_WIDTH{1'b0}};
+                next_out_base = {ADDR_WIDTH{1'b0}};
                 next_tile_idx = {TILE_IDX_W{1'b0}};
             end else if (state == ST_OUT) begin
                 next_out_idx  = out_idx + {{(B_ADDR_WIDTH-1){1'b0}}, 1'b1};
+                /* verilator lint_off WIDTHTRUNC */
+                /* verilator lint_off WIDTHEXPAND */
+                next_out_base = out_base_q + IN_DIM;
+                /* verilator lint_on WIDTHEXPAND */
+                /* verilator lint_on WIDTHTRUNC */
                 next_tile_idx = {TILE_IDX_W{1'b0}};
             end else if (state == ST_MAC) begin
                 next_tile_idx = mac_prefetch_q ? {TILE_IDX_W{1'b0}} : (tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1});
@@ -267,7 +277,9 @@ module ft_dense_fwd #(
                     /* verilator lint_off WIDTHTRUNC */
                     act_ram_re[wk_i]    = 1'b1;
                     act_ram_raddr[wk_i] = ($unsigned(next_tile_idx) * P) + wk_i;
-                    w_next_idx = ($unsigned(next_out_idx) * IN_DIM) + ($unsigned(next_tile_idx) * P) + wk_i;
+                    /* verilator lint_off WIDTHEXPAND */
+                    w_next_idx = next_out_base + ($unsigned(next_tile_idx) * P) + wk_i;
+                    /* verilator lint_on WIDTHEXPAND */
                     /* verilator lint_on WIDTHTRUNC */
                     if (W_NBANKS == 1) begin
                         w_bank_re[0]    = 1'b1;
@@ -497,9 +509,11 @@ module ft_dense_fwd #(
             out_valid_q  <= 1'b0;
             out_data     <= {ACT_WIDTH{1'b0}};
             sat_flag     <= 1'b0;
-            pass_clear_q <= 1'b0;
+            pass_clear_q     <= 1'b0;
+            mac_prefetch_q   <= 1'b0;
             in_cnt       <= {IN_IDX_W{1'b0}};
             out_idx      <= {B_ADDR_WIDTH{1'b0}};
+            out_base_q   <= {ADDR_WIDTH{1'b0}};
             tile_idx     <= {TILE_IDX_W{1'b0}};
             acc_reg      <= {ACC_WIDTH{1'b0}};
             sat_sticky   <= 1'b0;
@@ -542,6 +556,8 @@ module ft_dense_fwd #(
                     if (act_valid && act_ready) begin
                         pass_clear_q <= clear_acc;
                         out_idx      <= {B_ADDR_WIDTH{1'b0}};
+                        out_base_q   <= {ADDR_WIDTH{1'b0}};
+            out_base_q   <= {ADDR_WIDTH{1'b0}};
                         tile_idx     <= {TILE_IDX_W{1'b0}};
                         if (last_act || (IN_DIM == 1)) begin
                             mac_prefetch_q <= 1'b1;
@@ -557,6 +573,7 @@ module ft_dense_fwd #(
                     if (act_valid && act_ready) begin
                         if (last_act || ({{(32-IN_IDX_W){1'b0}}, in_cnt} == (IN_DIM - 1))) begin
                             out_idx        <= {B_ADDR_WIDTH{1'b0}};
+                            out_base_q     <= {ADDR_WIDTH{1'b0}};
                             tile_idx       <= {TILE_IDX_W{1'b0}};
                             mac_prefetch_q <= 1'b1;
                             state          <= ST_MAC;
@@ -568,7 +585,7 @@ module ft_dense_fwd #(
 
                 ST_MAC: begin
                     if (mac_prefetch_q) begin
-                        mac_prefetch_q <= 1'b0;
+                        mac_prefetch_q   <= 1'b0;
                     end else begin
                         acc_reg    <= lane_acc[P];
                         sat_sticky <= lane_sat[P];
@@ -601,7 +618,12 @@ module ft_dense_fwd #(
                         if ({{(32-B_ADDR_WIDTH){1'b0}}, out_idx} == (OUT_DIM - 1)) begin
                             state <= ST_IDLE;
                         end else begin
-                            out_idx  <= out_idx + {{(B_ADDR_WIDTH-1){1'b0}}, 1'b1};
+                            out_idx    <= out_idx + {{(B_ADDR_WIDTH-1){1'b0}}, 1'b1};
+                            /* verilator lint_off WIDTHTRUNC */
+                            /* verilator lint_off WIDTHEXPAND */
+                            out_base_q <= out_base_q + IN_DIM;
+                            /* verilator lint_on WIDTHEXPAND */
+                            /* verilator lint_on WIDTHTRUNC */
                             tile_idx <= {TILE_IDX_W{1'b0}};
                             state    <= ST_MAC;
                         end

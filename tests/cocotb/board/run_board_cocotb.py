@@ -18,8 +18,12 @@ SRCS = [
 
 
 def main() -> None:
+    import os
+
+    bauds_str = os.environ.get("FT_BOARD_BAUDS", "3000000,115200")
+    bauds = [int(b.strip()) for b in bauds_str.split(",") if b.strip()]
     runner = get_runner("verilator")
-    for baud in (3000000, 115200):
+    for baud in bauds:
         timeout_cycles = 5000 if baud == 3000000 else 150000
         runner.build(
             sources=SRCS,

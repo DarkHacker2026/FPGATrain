@@ -8,6 +8,7 @@ module ft_board_top #(
     parameter integer OUT_DIM        = 3,
     parameter integer OUT_MHZ        = 100,
     parameter integer BAUD           = 115200,
+    parameter integer USE_MOMENTUM   = 0,
     parameter integer MAX_PAYLOAD    = 32,
     parameter integer TIMEOUT_CYCLES = 10000000
 ) (
@@ -191,7 +192,7 @@ module ft_board_top #(
         .task_id              (2'd0),
         .adapt_en             (1'b0),
         .replay_en            (1'b0),
-        .use_momentum         (1'b0),
+        .use_momentum         (USE_MOMENTUM[0]),
         .cfg_valid            (1'b0),
         .cfg_ready            (),
         .x_valid              (x_valid),

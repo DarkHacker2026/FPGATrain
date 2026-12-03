@@ -195,7 +195,7 @@ async def test_board_trainer_integration(dut) -> None:
         pay = struct.pack(">H", off) + w_bytes
         rsp = await send_cmd(0x02, pay)
         assert rsp[1] == 0x82
-    rd_w = []
+    rd_w: list[int] = []
     for off in (0, 14):
         rsp = await send_cmd(0x03, struct.pack(">HH", off, 14))
         assert rsp[1] == 0x83
@@ -214,7 +214,6 @@ async def test_board_trainer_integration(dut) -> None:
     # 3. Bad checksum on WRITE_WEIGHTS -> NACK(0x03), host_lock released, memory unchanged
     bad = bytearray(_build_frame(0x02, struct.pack(">Hh", 0, 999)))
     bad[-1] ^= 0xFF
-    rsp = await cocotb.start_soon(_uart_recv_frame(dut, bit_ns)) if False else None
     rx_t = cocotb.start_soon(_uart_recv_frame(dut, bit_ns))
     await _uart_send_frame(dut, bytes(bad), bit_ns)
     rsp = await rx_t

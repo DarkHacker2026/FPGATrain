@@ -8,7 +8,7 @@ module ft_board_top #(
     parameter integer OUT_DIM        = 3,
     parameter integer OUT_MHZ        = 100,
     parameter integer BAUD           = 115200,
-    parameter integer MAX_PAYLOAD    = 64,
+    parameter integer MAX_PAYLOAD    = 32,
     parameter integer TIMEOUT_CYCLES = 10000000
 ) (
     input  wire       clk,

@@ -38,3 +38,35 @@
 | **BRAM Utilization (`135/135`)** | `mnist_scale` uses 100% of `xc7a100t` BRAMs, leaving 0 BRAMs for large host-interface FIFOs. | Keep the UART/SPI command bridge register-based (1-word holding registers + backpressure), using LUT/FFs only. |
 | **Clock-Domain Interface** | Crossing between `CLK100MHZ` and a 70 MHz MMCM clock or asynchronous UART RX/TX can cause metastability. | Run both `ft_mlp_trainer` and the UART/SPI bridge on the single MMCM-generated `clk`, with a 2-FF synchronizer on `UART_RX` and `CPU_RESETN`. |
 | **Reset Behavior** | Releasing reset before `mmcm_locked` or asynchronously can corrupt FSMs and BRAM state. | Gate `rst_n` with `mmcm_locked & cpu_resetn_sync` and release synchronously on `clk` posedge. |
+
+## Step 1 wrapper
+
+> **Disclaimer:** Simulation and Vivado synthesis estimates only; no hardware-measured board results are claimed.
+
+### Protocol
+
+- **Framing:** `[SYNC 0xA5][CMD][LEN_HI][LEN_LO][PAYLOAD...][CHECKSUM]`, where `CHECKSUM` is the byte-wise XOR of `CMD`, `LEN_HI`, `LEN_LO`, and all `PAYLOAD` bytes.
+- **Implemented Commands:**
+  - `0x01` (`PING`) -> responds `[0xA5][0x81][0x00][0x01][0xAA][CHK]`.
+  - `0x08` (`GET_STATUS`) -> responds `[0xA5][0x88][0x00][0x01][status][CHK]` (`status[0]=mmcm_locked`, `status[1]=rx_act`, `status[2]=err_sticky`).
+  - `0x02..0x07` (`WRITE_WEIGHTS`, `READ_WEIGHTS`, `WRITE_BIAS`, `READ_BIAS`, `RUN_FORWARD`, `RUN_TRAIN_STEP`) -> `NACK` (`0xFF`, `ERR_UNSUPPORTED = 0x01`).
+  - Error codes: `0x02` unknown command, `0x03` bad checksum, `0x04` bad length (`> 64`), `0x05` timeout.
+
+### Pin Table (Digilent Nexys A7-100T, `xc7a100tcsg324-1`)
+
+Source: `Nexys-A7-100T-Master.xdc` & Digilent Nexys A7 Reference Manual.
+
+| Port | Pin | I/O Standard | Function |
+|---|---|---|---|
+| `clk` | `E3` | `LVCMOS33` | 100 MHz system clock (MRCC, Bank 35) |
+| `rst_n` | `C12` | `LVCMOS33` | Active-low `CPU_RESETN` button |
+| `uart_rx` | `C4` | `LVCMOS33` | `UART_TXD_IN` (FT2232HQ -> FPGA) |
+| `uart_tx` | `D4` | `LVCMOS33` | `UART_RXD_OUT` (FPGA -> FT2232HQ) |
+| `led[0]` | `H17` | `LVCMOS33` | `LD0` (`mmcm_locked`) |
+| `led[1]` | `K15` | `LVCMOS33` | `LD1` (`rx_act` toggle) |
+| `led[2]` | `J13` | `LVCMOS33` | `LD2` (`err_sticky`) |
+
+### Simulation & Vivado Synthesis Results
+
+- **Cocotb (`tests/cocotb/board/test_ft_board_top.py`):** Passed at both `115,200` and `3,000,000` baud with `+/-2%` baud-rate tolerance, covering reset-synchronizer lock gating, glitch rejection, framing error, valid `PING`/`GET_STATUS`, unsupported command `NACK`, bad checksum, bad length, truncated frame timeout, and back-to-back frames.
+- **Vivado 2025.2 Synthesis (`ft_board_top`, `xc7a100tcsg324-1`, 100 MHz):** `186` LUTs (`0.29%`), `164` FFs (`0.13%`), `0` BRAMs (`0.00%`), `WNS = +4.237 ns`.

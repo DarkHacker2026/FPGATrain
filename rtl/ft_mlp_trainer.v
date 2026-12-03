@@ -174,8 +174,8 @@ module ft_mlp_trainer #(
     // Shadow memories for host readback and momentum/weight updates
     // Partitioned into 8 banks when TOTAL_W > 16384 for BRAM inference.
     // -------------------------------------------------------------------------
-    localparam integer TW_BANK_DEPTH = (TOTAL_W > 4096) ? 4096 : TOTAL_W;
-    localparam integer TW_NBANKS     = (TOTAL_W > 4096) ? ((TOTAL_W + 4095) / 4096) : 1;
+    localparam integer TW_BANK_DEPTH = (TOTAL_W > 16384) ? 16384 : TOTAL_W;
+    localparam integer TW_NBANKS     = (TOTAL_W > 16384) ? ((TOTAL_W + 16383) / 16384) : 1;
     localparam integer TW_BADDR_W    = (TW_BANK_DEPTH <= 1) ? 1 : $clog2(TW_BANK_DEPTH);
     localparam integer TW_BANK_SEL_W = (TW_NBANKS <= 1) ? 1 : $clog2(TW_NBANKS);
 

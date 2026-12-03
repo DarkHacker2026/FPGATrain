@@ -161,3 +161,16 @@ All significant architecture, numerical, API, licensing, verification, and tooli
 - **Decision:** Partition `w_mem` (`ft_dense_fwd.v`, `ft_dense_bwd.v`) and `w_shadow`, `vw_mem`, `wg0_buf` (`ft_mlp_trainer.v`) into 8 banks (`*_b0..*_b7`) when depth `> 16384` (1 bank when `<= 16384`), gate `rst` `for`-loop clearing to single-bank mode, widen `dp_wg_idx`/`opt_idx` to `max(W_ADDR_W, 16)`, and unify `w_shadow` writes into a single write port.
 - **Rationale:** Eliminates Vivado `Synth 8-4556` (>1,000,000-bit single-array elaboration limit) so `mnist_scale` (`784->128->10`) synthesizes cleanly while preserving bit-exact Python/RTL behavior and cycle-accurate interfaces. Note: `mnist_scale` `place_design` still hits `DRC UTLZ-1` on `xc7a100tcsg324-1` because asynchronous-read arrays infer Distributed RAM rather than Block RAM.
 
+
+
+## Phase 4 Part 2: Timing Closure & 2-Cycle Pipeline Decision (`d7c4eb1`)
+
+- **Baseline:** `d7c4eb1` (1-cycle synchronous-read schedule, 7:1 weight-bank multiplexer via `TW_BANK_DEPTH = 16384`, `TW_NBANKS = 7`).
+- **Results (`xc7a100tcsg324-1`, Vivado v2025.2 estimates, not measured board results):**
+  - `small_regression`: meets 100 MHz (`WNS = +0.039 ns`, `TNS = 0.000 ns`, `WHS = +0.050 ns`).
+  - `mnist_scale`: `WNS = -4.107 ns` at 100 MHz (`TNS = -18,832.756 ns`, `WHS = +0.068 ns`), characterized at **~70.8 MHz Fmax**. `P = 1` and `135/135` BRAM (`100%` of `xc7a100t`) are the limiting factors; `TW_NBANKS = 1` fails `place_design` (`152/135 RAMB36E1`).
+- **2-Cycle Pipeline Attempts:** Three attempts to insert a `w_rd_data_q` / `w_sh_rdata_q` pipeline stage failed bit-exact parity:
+  1. RTL-only `w_sh_rdata_q` in `ft_mlp_trainer.v` (unaligned with trainer/tests/Python).
+  2. Wide-scope `w_sh_rdata_q` across `ft_dense_fwd.v`, `ft_dense_bwd.v`, and `ft_mlp_trainer.v` (mismatched at `out_idx = 1, 2` on `ST_OUT -> ST_MAC` and in `test_randomized_1000_runtime_comparisons_verilator`).
+  3. Contained `w_rd_data_q` inside `ft_dense_fwd.v` (failed at `out_idx = 0` in `ft_mlp_trainer` cocotb because the trainer assumes fixed forward latency).
+- **Decision:** Defer the 2-cycle weight-read/MAC schedule as future work; it requires a latency-agnostic trainer FSM (waiting on `done`/`valid`) plus coordinated Python reference and golden-vector updates. Keep the 100 MHz constraint in Vivado reports as the honest unmet target for `mnist_scale` without false paths or multicycle constraints.

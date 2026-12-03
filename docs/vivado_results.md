@@ -46,3 +46,13 @@
 
 - Small regression: `reports/vivado/small_regression/`
 - MNIST-scale: `reports/vivado/mnist_scale/`
+
+
+## Phase 4 Part 2 Timing Characterization (`d7c4eb1`)
+
+> **Disclaimer:** These are Vivado synthesis and implementation estimates, not measured board results.
+
+- `small_regression` meets the 100 MHz target (`WNS = +0.039 ns`, `WHS = +0.050 ns`).
+- `mnist_scale` is characterized at **~70.8 MHz Fmax** (`WNS = -4.107 ns`, `TNS = -18,832.756 ns`, `WHS = +0.068 ns` under the 100 MHz constraint) on `xc7a100tcsg324-1`, limited by `P = 1` and `135/135` BRAM (`100%` capacity; `TW_NBANKS = 1` fails placement with `152/135 RAMB36E1`).
+- Three attempts to add a 2-cycle `w_rd_data_q` / `w_sh_rdata_q` pipeline stage failed bit-exact parity (RTL-only, wide-scope, and contained `ft_dense_fwd.v` which failed at `out_idx = 0` in `ft_mlp_trainer` cocotb because the trainer assumes fixed forward latency). A 2-cycle schedule requires a latency-agnostic trainer FSM plus Python reference and golden-vector updates and is deferred as future work.
+- The 100 MHz constraint is retained in the reports as the honest unmet target for `mnist_scale` without false paths or multicycle constraints.

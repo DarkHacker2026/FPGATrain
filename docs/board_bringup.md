@@ -70,3 +70,25 @@ Source: `Nexys-A7-100T-Master.xdc` & Digilent Nexys A7 Reference Manual.
 
 - **Cocotb (`tests/cocotb/board/test_ft_board_top.py`):** Passed at both `115,200` and `3,000,000` baud with `+/-2%` baud-rate tolerance, covering reset-synchronizer lock gating, glitch rejection, framing error, valid `PING`/`GET_STATUS`, unsupported command `NACK`, bad checksum, bad length, truncated frame timeout, and back-to-back frames.
 - **Vivado 2025.2 Synthesis (`ft_board_top`, `xc7a100tcsg324-1`, 100 MHz):** `186` LUTs (`0.29%`), `164` FFs (`0.13%`), `0` BRAMs (`0.00%`), `WNS = +4.237 ns`.
+
+## Step 2 integration (`small_regression` core + UART)
+
+> **Disclaimer:** Simulation and Vivado implementation estimates only; no hardware-measured board results are claimed.
+
+### Payload Formats (Big-Endian 16-Bit)
+
+All 16-bit addresses, counts, and signed fixed-point elements (`Q6.10`) are transmitted big-endian (`HI` byte first, `LO` byte second). Checksum is byte-wise XOR of `[CMD, LEN_HI, LEN_LO, PAYLOAD...]`.
+
+- **`WRITE_WEIGHTS` (`0x02`):** `[ADDR_HI, ADDR_LO, W0_HI, W0_LO, ...]` (`LEN = 2 + 2*N`, `N >= 1`) -> ACK `[0xA5, 0x82, 0x00, 0x00, 0x82]`.
+- **`READ_WEIGHTS` (`0x03`):** `[ADDR_HI, ADDR_LO, CNT_HI, CNT_LO]` (`LEN = 4`) -> `[0xA5, 0x83, LEN_HI, LEN_LO, W0_HI, W0_LO, ..., CHK]`.
+- **`WRITE_BIAS` (`0x04`):** `[ADDR_HI, ADDR_LO, B0_HI, B0_LO, ...]` (`LEN = 2 + 2*N`, `N >= 1`) -> ACK `[0xA5, 0x84, 0x00, 0x00, 0x84]`.
+- **`READ_BIAS` (`0x05`):** `[ADDR_HI, ADDR_LO, CNT_HI, CNT_LO]` (`LEN = 4`) -> `[0xA5, 0x85, LEN_HI, LEN_LO, B0_HI, B0_LO, ..., CHK]`.
+- **`RUN_FORWARD` (`0x06`):** `[X0_HI, X0_LO, ...]` (`LEN = 2 * IN_DIM`) -> `[0xA5, 0x86, LEN_HI, LEN_LO, P0_HI, P0_LO, ..., CHK]`.
+- **`RUN_TRAIN_STEP` (`0x07`):** `[X0..X_{IN-1}, Y0..Y_{OUT-1}]` (`LEN = 2 * (IN_DIM + OUT_DIM)`) -> `[0xA5, 0x87, LEN_HI, LEN_LO, P0..P_{OUT-1}, LOSS_HI, LOSS_LO, CHK]`.
+- **`GET_STATUS` (`0x08`):** `LEN = 0` -> `[0xA5, 0x88, 0x00, 0x01, status, CHK]` (`{core_error, opt_sat, bwd_sat, fwd_sat, done_sticky, core_busy, err_sticky, mmcm_locked}`).
+- **Errors (`NACK = 0xFF`):** `0x02` unknown cmd, `0x03` bad checksum, `0x04` bad length, `0x05` timeout, `0x06` core busy. `host_lock` is held across memory transfers and released on completion, error, or timeout; on bad checksum/length, no writes are committed to `u_trainer`.
+
+### Vivado 2025.2 Implementation (`ft_board_top`, `xc7a100tcsg324-1`, 100 MHz)
+
+- **Post-Route Utilization:** `6,625` LUTs (`10.45%`), `3,869` FFs (`3.05%`), `0` BRAMs (`0.00%`), `7` DSPs (`2.92%`).
+- **Post-Route Timing:** `WNS = -0.191 ns` (`TNS = -1.099 ns`, `12` failing endpoints, `WHS = +0.008 ns`).

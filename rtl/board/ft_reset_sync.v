@@ -1,6 +1,5 @@
 // Copyright (c) 2026 FPGATrain contributors
 // SPDX-License-Identifier: Apache-2.0
-`timescale 1ns/1ps
 
 module ft_reset_sync (
     input  wire clk,
@@ -11,7 +10,9 @@ module ft_reset_sync (
     wire async_rst_n = ext_rst_n & mmcm_locked;
 
     reg sync_0;
+    /* verilator lint_off SYNCASYNCNET */
     reg sync_1;
+    /* verilator lint_on SYNCASYNCNET */
 
     always @(posedge clk or negedge async_rst_n) begin
         if (!async_rst_n) begin

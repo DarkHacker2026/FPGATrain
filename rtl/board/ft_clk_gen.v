@@ -1,6 +1,5 @@
 // Copyright (c) 2026 FPGATrain contributors
 // SPDX-License-Identifier: Apache-2.0
-`timescale 1ns/1ps
 
 module ft_clk_gen #(
     parameter integer OUT_MHZ = 100

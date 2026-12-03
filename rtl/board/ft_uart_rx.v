@@ -1,6 +1,5 @@
 // Copyright (c) 2026 FPGATrain contributors
 // SPDX-License-Identifier: Apache-2.0
-`timescale 1ns/1ps
 
 module ft_uart_rx #(
     parameter integer CLK_HZ = 100000000,

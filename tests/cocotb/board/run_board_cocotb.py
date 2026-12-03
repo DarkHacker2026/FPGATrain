@@ -26,7 +26,14 @@ def main() -> None:
             hdl_toplevel="ft_board_top",
             build_dir=str(ROOT / f"sim_build/board_{baud}"),
             parameters={"BAUD": baud, "TIMEOUT_CYCLES": timeout_cycles},
-            build_args=["-Wall", "-Wno-DECLFILENAME"],
+            build_args=[
+                "-Wall",
+                "-Wno-DECLFILENAME",
+                f"-I{ROOT / 'rtl'}",
+                f"-I{ROOT / 'rtl/board'}",
+                "-y",
+                str(ROOT / "rtl"),
+            ],
             always=True,
         )
         runner.test(

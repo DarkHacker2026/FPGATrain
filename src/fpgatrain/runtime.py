@@ -231,7 +231,9 @@ int main(int argc, char** argv) {
                         tick_pos();
                         ++cycles;
                         if (ready) break;
-                        if (++guard > 20000) return 2;
+                    const char* env_xr = std::getenv("FT_RUNTIME_XREADY_CYCLES");
+                    const int max_xr = env_xr ? std::atoi(env_xr) : 20000;
+                    if (++guard > max_xr) return 2;
                     }
                 }
                 top->x_valid = 0;
@@ -246,7 +248,9 @@ int main(int argc, char** argv) {
                         tick_pos();
                         ++cycles;
                         if (ready) break;
-                        if (++guard > 20000) return 3;
+                    const char* env_yr = std::getenv("FT_RUNTIME_YREADY_CYCLES");
+                    const int max_yr = env_yr ? std::atoi(env_yr) : 20000;
+                    if (++guard > max_yr) return 3;
                     }
                 }
                 top->y_valid = 0;
@@ -292,7 +296,9 @@ int main(int argc, char** argv) {
                 tick_pos();
                 ++cycles;
                 if (is_done) break;
-                if (++guard > 20000) return 5;
+                const char* env_dn = std::getenv("FT_RUNTIME_DONE_CYCLES");
+                const int max_dn = env_dn ? std::atoi(env_dn) : 20000;
+                if (++guard > max_dn) return 5;
             }
 
             std::cout << "{\"cycles\":" << cycles << ",\"preds\":[";

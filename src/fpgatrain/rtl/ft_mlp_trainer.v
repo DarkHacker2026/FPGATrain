@@ -1522,7 +1522,7 @@ module ft_mlp_trainer #(
                             b0_gin_done_q <= 1'b1;
                         end
                     end
-                    if ((b0_gin_done_q || (b0_gin_v && (dp_gin_idx == (IN_DIM[15:0] - 16'd1)))) && (dp_wg_idx == W0_DEPTH[15:0]) && !b0_wg_busy) begin
+                    if ((b0_gin_done_q || (b0_gin_v && (dp_gin_idx == (IN_DIM[15:0] - 16'd1)))) && (dp_wg_idx == W0_DEPTH[(W_ADDR_W > 16 ? W_ADDR_W : 16)-1:0]) && !b0_wg_busy) begin
                         b0_gin_done_q <= 1'b0;
                         bwd_done_r    <= 1'b1;
                         dp_state      <= DP_IDLE;
@@ -1545,7 +1545,7 @@ module ft_mlp_trainer #(
                             if (!dp_phase_b) begin
                                 /* verilator lint_off WIDTHEXPAND */
                                 mom_in_m <= (TW_NBANKS == 1) ? $signed(vw_rdata[0]) : $signed(vw_rdata[vw_rd_bank_q]);
-                                if (opt_idx < W0_DEPTH[15:0]) begin
+                                if (opt_idx < W0_DEPTH[(W_ADDR_W > 16 ? W_ADDR_W : 16)-1:0]) begin
                                     mom_in_g <= {GRAD_WIDTH{1'b0}};
                                     mom_frz  <= opt_freeze || eff_fmask[0];
                                 end else begin
@@ -1574,7 +1574,7 @@ module ft_mlp_trainer #(
                         dp_sub_wait <= 1'b0;
                         if (mom_out_sat) mom_sat_r <= 1'b1;
                         if (!dp_phase_b) begin
-                            if (opt_idx == TOTAL_W[15:0] - 16'd1) begin
+                            if (opt_idx == TOTAL_W[(W_ADDR_W > 16 ? W_ADDR_W : 16)-1:0] - {{((W_ADDR_W > 16 ? W_ADDR_W : 16)-1){1'b0}}, 1'b1}) begin
                                 if (USE_BIAS != 0) begin
                                     dp_phase_b <= 1'b1;
                                     opt_idx    <= 16'd0;
@@ -1615,7 +1615,7 @@ module ft_mlp_trainer #(
                                 /* verilator lint_off WIDTHEXPAND */
                                 sgd_w_in <= (TW_NBANKS == 1) ? $signed(w_sh_rdata[0]) : $signed(w_sh_rdata[w_sh_rd_bank_q]);
                                 sgd_m_in <= (TW_NBANKS == 1) ? $signed(vw_rdata[0]) : $signed(vw_rdata[vw_rd_bank_q]);
-                                if (opt_idx < W0_DEPTH[15:0]) begin
+                                if (opt_idx < W0_DEPTH[(W_ADDR_W > 16 ? W_ADDR_W : 16)-1:0]) begin
                                     sgd_g_in <= {GRAD_WIDTH{1'b0}};
                                     sgd_frz  <= opt_freeze || eff_fmask[0];
                                 end else begin
@@ -1653,7 +1653,7 @@ module ft_mlp_trainer #(
 
                         if (!dp_phase_b) begin
                             dp_w_data <= w_new_v;
-                            if (opt_idx < W0_DEPTH[15:0]) begin
+                            if (opt_idx < W0_DEPTH[(W_ADDR_W > 16 ? W_ADDR_W : 16)-1:0]) begin
                                 dp_w0_wr   <= 1'b1;
                                 dp_w0_addr <= opt_idx[W0_ADDR_W-1:0];
                             end else if (NUM_LAYERS == 2) begin : blk_opt_w1
@@ -1664,7 +1664,7 @@ module ft_mlp_trainer #(
                                 dp_w1_wr   <= 1'b1;
                                 dp_w1_addr <= w1_off_o[W1_ADDR_W-1:0];
                             end
-                            if (opt_idx == TOTAL_W[15:0] - 16'd1) begin
+                            if (opt_idx == TOTAL_W[(W_ADDR_W > 16 ? W_ADDR_W : 16)-1:0] - {{((W_ADDR_W > 16 ? W_ADDR_W : 16)-1){1'b0}}, 1'b1}) begin
                                 if (USE_BIAS != 0) begin
                                     dp_phase_b <= 1'b1;
                                     opt_idx    <= 16'd0;

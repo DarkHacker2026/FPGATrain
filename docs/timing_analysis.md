@@ -15,3 +15,16 @@ Note: `impl_timing.rpt` was generated with `-max_paths 1`, so only the worst set
 - **What a 1-stage pipeline cuts:** Registering the weight-bank mux output (or BRAM read data) before feeding `u_fwd0`/`u_fwd1`/`u_bwd1` splits `BRAM_clk_to_Q + 7:1_mux` from `DSP48E1_MAC + acc_mem_D`.
 - **What it does not cut:** Pure `DSP48E1 -> acc_mem` or `LUT -> RAM` paths that do not cross the weight-bank read boundary.
 - **Estimated achievable WNS (estimate only):** Splitting ~4–5 ns of BRAM clk-to-Q + routing + 7:1 mux delay from the DSP48E1 MAC path is estimated to recover ~4.5–5.5 ns, bringing `mnist_scale` WNS into positive territory (>= 0 ns at 100 MHz).
+
+## Gate 4 Vivado Timing Results (`8a76cd1`, 100 MHz target)
+
+| Config | WNS (ns) | Baseline WNS (ns) | TNS (ns) | WHS (ns) | Est. Fmax (MHz) | Notes |
+|---|---:|---:|---:|---:|---:|---|
+| `small_regression` | +0.265 | +0.039 | 0.000 | +0.049 | ~102.7 | Meets 100 MHz |
+| `mnist_scale` | -2.307 | -4.107 | -6281.726 | +0.085 | ~81.2 | Timing only; full-depth functional parity unverified; `W0_DEPTH[15:0]` bug present |
+
+### New Critical Path (`mnist_scale`, `-2.307 ns`)
+- **Path:** `u_fwd0/out_idx_reg[1]_replica_1/C -> u_fwd0/acc_mem_reg[123][22]/D` (Logic Levels: 7, `DSP48E1=1 LUT4=1 LUT5=2 LUT6=3`).
+- **Cause:** `u_fwd0` internal `out_idx` -> `acc_mem` read/accumulate -> `acc_mem/D` write-back in a single cycle.
+- **Proposed next cut (not implemented):** Pipeline `u_fwd0`'s MAC/accumulate output before `acc_mem` write-back (or register `acc_mem` read data).
+

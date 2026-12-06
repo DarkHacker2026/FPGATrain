@@ -723,6 +723,11 @@ module ft_mlp_trainer #(
     wire [W0_ADDR_W-1:0]  f0_ext_w_raddr, b0_ext_w_raddr;
     /* verilator lint_off WIDTHEXPAND */
     wire [WEIGHT_WIDTH-1:0] w_sh_rdata_mux = (TW_NBANKS == 1) ? w_sh_rdata[0] : w_sh_rdata[w_sh_rd_bank_q];
+    reg  [WEIGHT_WIDTH-1:0] w_sh_rdata_r;
+    always @(posedge clk) begin
+        if (rst) w_sh_rdata_r <= {WEIGHT_WIDTH{1'b0}};
+        else     w_sh_rdata_r <= w_sh_rdata_mux;
+    end
     /* verilator lint_on WIDTHEXPAND */
 
     ft_dense_fwd #(
@@ -731,14 +736,15 @@ module ft_mlp_trainer #(
         .WEIGHT_WIDTH(WEIGHT_WIDTH), .WEIGHT_FRAC(WEIGHT_FRAC),
         .ACC_WIDTH(ACC_WIDTH), .ACC_FRAC(ACC_FRAC_FWD),
         .USE_BIAS(USE_BIAS), .ROUND_MODE(ROUND_MODE), .SATURATE(SATURATE), .LFSR_WIDTH(LFSR_WIDTH),
-        .EXT_W_PORT((P_FWD0 == 1) ? 1 : 0)
+        .EXT_W_PORT((P_FWD0 == 1) ? 1 : 0),
+        .EXT_W_PIPE((P_FWD0 == 1) ? 1 : 0)
     ) u_fwd0 (
         .clk(clk), .rst(rst),
         .act_valid(f0_act_v), .act_ready(f0_act_r), .act_data(x_ram_rdata),
         .clear_acc(f0_clr), .last_act(f0_last),
         .w_wr_en(dp_w0_wr), .w_wr_addr(dp_w0_addr), .w_wr_data(dp_w_data),
         .w_rd_en(1'b0), .w_rd_addr({W0_ADDR_W{1'b0}}), .w_rd_data(u_f0_wrd_unused),
-        .ext_w_re(f0_ext_w_re), .ext_w_raddr(f0_ext_w_raddr), .ext_w_rdata(w_sh_rdata_mux),
+        .ext_w_re(f0_ext_w_re), .ext_w_raddr(f0_ext_w_raddr), .ext_w_rdata(w_sh_rdata_r),
         .b_wr_en(dp_b0_wr), .b_wr_addr(dp_b0_addr), .b_wr_data(dp_b_data),
         .rng_valid(l0_v), .rng_ready(l0_r), .lfsr_val(l0_d),
         .busy(f0_busy), .out_valid(f0_out_v), .out_ready(f0_out_r), .out_data(f0_out_d), .sat_flag(f0_sat)

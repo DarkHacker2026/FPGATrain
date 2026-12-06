@@ -269,7 +269,9 @@ int main(int argc, char** argv) {
                         sample_loss = ld;
                         got_loss = true;
                     }
-                    if (++guard > 50000) return 4;
+                    const char* env_mc = std::getenv("FT_RUNTIME_MAX_CYCLES");
+                    const int max_cycles = env_mc ? std::atoi(env_mc) : 50000;
+                    if (++guard > max_cycles) return 4;
                 }
                 preds.push_back(std::move(sample_preds));
                 losses.push_back(sample_loss);

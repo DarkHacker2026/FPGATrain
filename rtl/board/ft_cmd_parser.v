@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: CERN-OHL-P-2.0
 // Copyright (c) 2026 FPGATrain contributors
 // SPDX-License-Identifier: Apache-2.0
 

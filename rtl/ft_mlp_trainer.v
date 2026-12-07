@@ -875,7 +875,8 @@ module ft_mlp_trainer #(
         .WEIGHT_GRAD_WIDTH(GRAD_WIDTH), .WEIGHT_GRAD_FRAC(GRAD_FRAC),
         .ACC_WIDTH(ACC_WIDTH), .ACC_FRAC(ACC_FRAC_BWD),
         .ROUND_MODE(ROUND_MODE), .SATURATE(SATURATE), .LFSR_WIDTH(LFSR_WIDTH),
-        .EXT_W_PORT((P_BWD0 == 1) ? 1 : 0)
+        .EXT_W_PORT((P_BWD0 == 1) ? 1 : 0),
+        .EXT_W_PIPE((P_BWD0 == 1) ? 1 : 0)
     ) u_bwd0 (
         .clk(clk), .rst(rst),
         .act_valid(b0_act_v), .act_ready(b0_act_r), .act_data(x_ram_rdata),
@@ -885,7 +886,7 @@ module ft_mlp_trainer #(
         .grad_in_valid(b0_gin_v), .grad_in_ready(1'b1), .grad_in_data(b0_gin_d),
         .w_wr_en(dp_w0_wr), .w_wr_addr(dp_w0_addr), .w_wr_data(dp_w_data),
         .w_rd_en(1'b0), .w_rd_addr({W0_ADDR_W{1'b0}}), .w_rd_data(u_b0_wrd_unused),
-        .ext_w_re(b0_ext_w_re), .ext_w_raddr(b0_ext_w_raddr), .ext_w_rdata(w_sh_rdata_mux),
+        .ext_w_re(b0_ext_w_re), .ext_w_raddr(b0_ext_w_raddr), .ext_w_rdata(w_sh_rdata_r),
         .rng_valid(lb0_v), .rng_ready(lb0_r), .lfsr_val(lb0_d),
         .busy(b0_busy), .weight_grad_sat_flag(b0_wgs), .grad_in_sat_flag(b0_gins), .sat_flag(b0_sat), .error_o(b0_err)
     );

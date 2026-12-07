@@ -30,7 +30,8 @@ module ft_dense_bwd #(
     parameter MEMORY_BANK_DEPTH = 16384,
     /* verilator lint_off UNUSEDPARAM */
     parameter MEMORY_BANK_WIDTH = WEIGHT_WIDTH,
-    parameter EXT_W_PORT        = 0
+    parameter EXT_W_PORT        = 0,
+    parameter EXT_W_PIPE        = 0
     /* verilator lint_on UNUSEDPARAM */
 ) (
     input  wire                                                        clk,
@@ -139,6 +140,7 @@ module ft_dense_bwd #(
 
     reg [IN_IDX_W-1:0]   in_idx;
     reg [OUT_IDX_W-1:0]  out_idx;
+    reg                  ext_pipe_wait;
     reg [TILE_IDX_W-1:0] tile_idx;
 
     localparam integer W_NBANKS     = (DEPTH_W > MEMORY_BANK_DEPTH) ? MEMORY_BANK_COUNT : 1;
@@ -708,6 +710,7 @@ module ft_dense_bwd #(
                                 tile_idx      <= {TILE_IDX_W{1'b0}};
                                 acc_reg       <= {ACC_WIDTH{1'b0}};
                                 gin_acc_sat_q <= 1'b0;
+                                ext_pipe_wait <= (EXT_W_PIPE != 0);
                                 state         <= ST_GIN_MAC;
                             end else begin
                                 out_idx         <= out_idx + {{(OUT_IDX_W-1){1'b0}}, 1'b1};
@@ -723,16 +726,21 @@ module ft_dense_bwd #(
                 end
 
                 ST_GIN_MAC: begin
-                    acc_reg       <= lane_acc[P];
-                    gin_acc_sat_q <= lane_sat[P];
-                    if ({{(32-TILE_IDX_W){1'b0}}, tile_idx} == (NUM_TILES - 1)) begin
-                        gin_req_in_valid <= 1'b1;
-                        gin_req_in_data  <= lane_acc[P];
-                        grad_in_sat_flag <= grad_in_sat_flag || lane_sat[P];
-                        sat_flag         <= sat_flag || lane_sat[P];
-                        state            <= ST_GIN_REQ;
+                    if (ext_pipe_wait) begin
+                        ext_pipe_wait <= 1'b0;
                     end else begin
-                        tile_idx <= tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+                        acc_reg       <= lane_acc[P];
+                        gin_acc_sat_q <= lane_sat[P];
+                        if ({{(32-TILE_IDX_W){1'b0}}, tile_idx} == (NUM_TILES - 1)) begin
+                            gin_req_in_valid <= 1'b1;
+                            gin_req_in_data  <= lane_acc[P];
+                            grad_in_sat_flag <= grad_in_sat_flag || lane_sat[P];
+                            sat_flag         <= sat_flag || lane_sat[P];
+                            state            <= ST_GIN_REQ;
+                        end else begin
+                            tile_idx      <= tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+                            ext_pipe_wait <= (EXT_W_PIPE != 0);
+                        end
                     end
                 end
 

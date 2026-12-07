@@ -21,7 +21,7 @@ Note: `impl_timing.rpt` was generated with `-max_paths 1`, so only the worst set
 | Config | WNS (ns) | Baseline WNS (ns) | TNS (ns) | WHS (ns) | Est. Fmax (MHz) | Notes |
 |---|---:|---:|---:|---:|---:|---|
 | `small_regression` | +0.265 | +0.039 | 0.000 | +0.049 | ~102.7 | Meets 100 MHz |
-| `mnist_scale` (`8a76cd1`) | -2.307 | -4.107 | -6281.726 | +0.085 | ~81.2 | Timing only; full-depth functional parity unverified; `W0_DEPTH[15:0]` bug present |
+| `mnist_scale` (`8a76cd1`) | -2.307 | -4.107 | -6281.726 | +0.085 | ~81.2 | Timing only; 16-bit truncation of `W0_DEPTH`/`TOTAL_W` (Verilator width warnings); no observable effect in 5-step `784x128x10` simulation |
 | `mnist_scale` (`17148c6`) | -2.128 | -4.107 | -6366.571 | +0.027 | ~82.5 | `W0_DEPTH`/`TOTAL_W` 17-bit fix applied; 5-step `784x128x10` parity: 0 mismatches |
 | `small_regression` (`d2a61b5`) | +0.177 | +0.039 | 0.000 | +0.049 | ~101.8 | Stage 2 `acc_pipe_reg`/`sat_pipe_reg` in `ft_dense_fwd`; meets 100 MHz |
 | `mnist_scale` (`d2a61b5`) | -2.051 | -4.107 | -860.958 | +0.085 | ~83.0 | Stage 2 `acc_pipe_reg`/`sat_pipe_reg`; TNS reduced 86%; 5-step `784x128x10` parity: 0 mismatches |
@@ -43,3 +43,4 @@ Note: `impl_timing.rpt` was generated with `-max_paths 1`, so only the worst set
 - **`mnist_scale`:** **100 MHz target NOT met** (`WNS = -0.846 ns`, `TNS = -60.893 ns`, est. Fmax `~92.2 MHz`, down from `-4.107 ns` / `-18832.756 ns` baseline).
 - **Verification:** `mypy` (31 files), `pytest` (56/56), `run_board_cocotb.py` (2/2, 1,000 steps), step-0 accept diff (35/35 accepts, biases `[11,11,0,6,18,3,42]`), and `784x128x10` 5-step parity (`0` prediction mismatches) all pass on `e7edcd8`.
 - **`mnist_scale` at 90 MHz (`create_clock -period 11.111`):** `WNS = -0.614 ns`, `TNS = -15.962 ns`, `WHS = +0.050 ns`, est. Fmax `~85.3 MHz`.
+- **Parity:** Full-state parity verified on `e7edcd8` (weights, biases, loss, predictions, 5 configs x 5 steps, `seed=123`); the baseline `d7c4eb1` shows identical results over those 5 steps (baseline difference not reproduced).

@@ -29,6 +29,8 @@ Note: `impl_timing.rpt` was generated with `-max_paths 1`, so only the worst set
 | `mnist_scale` (`0768ac2`) | -1.340 | -4.107 | -434.589 | +0.027 | ~88.2 | Stage 3 `u_bwd0` `w_sh_rdata_r`; TNS reduced 97.7% vs baseline; 5-step `784x128x10` parity: 0 mismatches |
 | `small_regression` (`726efa7`) | +0.284 | +0.039 | 0.000 | +0.038 | ~102.9 | Stage 4 `u_bwd0` incremental address; meets 100 MHz |
 | `mnist_scale` (`726efa7`) | -0.936 | -4.107 | -75.849 | +0.070 | ~91.4 | Stage 4 `u_bwd0` incremental address; TNS reduced 99.6% vs baseline; 5-step `784x128x10` parity: 0 mismatches |
+| `small_regression` (`e7edcd8`) | +0.040 | +0.039 | 0.000 | +0.026 | ~100.4 | Stage 5 `u_bwd0` `gout_rd_q`; meets 100 MHz |
+| `mnist_scale` (`e7edcd8`) | -0.846 | -4.107 | -60.893 | +0.055 | ~92.2 | Stage 5 `u_bwd0` `gout_rd_q`; TNS reduced 99.7% vs baseline; 5-step `784x128x10` parity: 0 mismatches |
 
 ### New Critical Path (`mnist_scale`, `-2.307 ns`)
 - **Path:** `u_fwd0/out_idx_reg[1]_replica_1/C -> u_fwd0/acc_mem_reg[123][22]/D` (Logic Levels: 7, `DSP48E1=1 LUT4=1 LUT5=2 LUT6=3`).

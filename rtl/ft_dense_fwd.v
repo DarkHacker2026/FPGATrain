@@ -33,6 +33,7 @@ module ft_dense_fwd #(
     /* verilator lint_off UNUSEDSIGNAL */
     /* verilator lint_off UNUSEDPARAM */
     parameter MEMORY_BANK_WIDTH = WEIGHT_WIDTH,
+    parameter EXT_W_PIPE        = 0,
     parameter EXT_W_PORT        = 0
     /* verilator lint_on UNUSEDPARAM */
 ) (
@@ -117,6 +118,7 @@ module ft_dense_fwd #(
     localparam [2:0] ST_IDLE = 3'd0;
     localparam [2:0] ST_LOAD = 3'd1;
     localparam [2:0] ST_MAC  = 3'd2;
+    localparam [2:0] ST_PIPE = 3'd5;
     localparam [2:0] ST_REQ  = 3'd3;
     localparam [2:0] ST_OUT  = 3'd4;
 
@@ -124,6 +126,9 @@ module ft_dense_fwd #(
     reg       out_valid_q;
     reg       pass_clear_q;
     reg       mac_prefetch_q;
+    reg       ext_pipe_wait;
+    reg signed [ACC_WIDTH-1:0] acc_pipe_reg;
+    reg                        sat_pipe_reg;
     reg [IN_IDX_W-1:0]     in_cnt;
     reg [B_ADDR_WIDTH-1:0] out_idx;
     reg [TILE_IDX_W-1:0]   tile_idx;
@@ -270,7 +275,7 @@ module ft_dense_fwd #(
                 /* verilator lint_on WIDTHTRUNC */
                 next_tile_idx = {TILE_IDX_W{1'b0}};
             end else if (state == ST_MAC) begin
-                next_tile_idx = mac_prefetch_q ? {TILE_IDX_W{1'b0}} : (tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1});
+                next_tile_idx = (mac_prefetch_q || ext_pipe_wait) ? tile_idx : (tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1});
             end
             for (wk_i = 0; wk_i < P; wk_i = wk_i + 1) begin
                 if (($unsigned(next_tile_idx) * P + wk_i) < IN_DIM) begin
@@ -511,6 +516,9 @@ module ft_dense_fwd #(
             sat_flag     <= 1'b0;
             pass_clear_q     <= 1'b0;
             mac_prefetch_q   <= 1'b0;
+            ext_pipe_wait    <= 1'b0;
+            acc_pipe_reg     <= {ACC_WIDTH{1'b0}};
+            sat_pipe_reg     <= 1'b0;
             in_cnt       <= {IN_IDX_W{1'b0}};
             out_idx      <= {B_ADDR_WIDTH{1'b0}};
             out_base_q   <= {ADDR_WIDTH{1'b0}};
@@ -586,20 +594,33 @@ module ft_dense_fwd #(
                 ST_MAC: begin
                     if (mac_prefetch_q) begin
                         mac_prefetch_q   <= 1'b0;
+            ext_pipe_wait    <= 1'b0;
+            acc_pipe_reg     <= {ACC_WIDTH{1'b0}};
+            sat_pipe_reg     <= 1'b0;
+                        ext_pipe_wait    <= (EXT_W_PIPE != 0);
+                    end else if (ext_pipe_wait) begin
+                        ext_pipe_wait    <= 1'b0;
                     end else begin
                         acc_reg    <= lane_acc[P];
                         sat_sticky <= lane_sat[P];
                         if ({{(32-TILE_IDX_W){1'b0}}, tile_idx} == (NUM_TILES - 1)) begin
-                            if (req_in_ready) begin
-                                acc_mem[out_idx] <= lane_acc[P];
-                                sat_mem[out_idx] <= lane_sat[P];
-                                req_in_valid     <= 1'b1;
-                                req_in_data      <= lane_acc[P];
-                                state            <= ST_REQ;
-                            end
+                            acc_pipe_reg <= lane_acc[P];
+                            sat_pipe_reg <= lane_sat[P];
+                            state        <= ST_PIPE;
                         end else begin
-                            tile_idx <= tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+                            tile_idx      <= tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+                            ext_pipe_wait <= (EXT_W_PIPE != 0);
                         end
+                    end
+                end
+
+                ST_PIPE: begin
+                    if (req_in_ready) begin
+                        acc_mem[out_idx] <= acc_pipe_reg;
+                        sat_mem[out_idx] <= sat_pipe_reg;
+                        req_in_valid     <= 1'b1;
+                        req_in_data      <= acc_pipe_reg;
+                        state            <= ST_REQ;
                     end
                 end
 
@@ -624,8 +645,9 @@ module ft_dense_fwd #(
                             out_base_q <= out_base_q + IN_DIM;
                             /* verilator lint_on WIDTHEXPAND */
                             /* verilator lint_on WIDTHTRUNC */
-                            tile_idx <= {TILE_IDX_W{1'b0}};
-                            state    <= ST_MAC;
+                            tile_idx      <= {TILE_IDX_W{1'b0}};
+                            ext_pipe_wait <= (EXT_W_PIPE != 0);
+                            state         <= ST_MAC;
                         end
                     end
                 end

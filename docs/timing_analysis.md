@@ -42,3 +42,4 @@ Note: `impl_timing.rpt` was generated with `-max_paths 1`, so only the worst set
 - **`small_regression`:** Meets 100 MHz (`WNS = +0.040 ns`, `TNS = 0.000 ns`).
 - **`mnist_scale`:** **100 MHz target NOT met** (`WNS = -0.846 ns`, `TNS = -60.893 ns`, est. Fmax `~92.2 MHz`, down from `-4.107 ns` / `-18832.756 ns` baseline).
 - **Verification:** `mypy` (31 files), `pytest` (56/56), `run_board_cocotb.py` (2/2, 1,000 steps), step-0 accept diff (35/35 accepts, biases `[11,11,0,6,18,3,42]`), and `784x128x10` 5-step parity (`0` prediction mismatches) all pass on `e7edcd8`.
+- **`mnist_scale` at 90 MHz (`create_clock -period 11.111`):** `WNS = -0.614 ns`, `TNS = -15.962 ns`, `WHS = +0.050 ns`, est. Fmax `~85.3 MHz`.

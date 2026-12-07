@@ -21,7 +21,8 @@ Note: `impl_timing.rpt` was generated with `-max_paths 1`, so only the worst set
 | Config | WNS (ns) | Baseline WNS (ns) | TNS (ns) | WHS (ns) | Est. Fmax (MHz) | Notes |
 |---|---:|---:|---:|---:|---:|---|
 | `small_regression` | +0.265 | +0.039 | 0.000 | +0.049 | ~102.7 | Meets 100 MHz |
-| `mnist_scale` | -2.307 | -4.107 | -6281.726 | +0.085 | ~81.2 | Timing only; full-depth functional parity unverified; `W0_DEPTH[15:0]` bug present |
+| `mnist_scale` (`8a76cd1`) | -2.307 | -4.107 | -6281.726 | +0.085 | ~81.2 | Timing only; full-depth functional parity unverified; `W0_DEPTH[15:0]` bug present |
+| `mnist_scale` (`17148c6`) | -2.128 | -4.107 | -6366.571 | +0.027 | ~82.5 | `W0_DEPTH`/`TOTAL_W` 17-bit fix applied; 5-step `784x128x10` parity: 0 mismatches |
 
 ### New Critical Path (`mnist_scale`, `-2.307 ns`)
 - **Path:** `u_fwd0/out_idx_reg[1]_replica_1/C -> u_fwd0/acc_mem_reg[123][22]/D` (Logic Levels: 7, `DSP48E1=1 LUT4=1 LUT5=2 LUT6=3`).

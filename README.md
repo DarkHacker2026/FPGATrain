@@ -99,7 +99,7 @@ Selected points from the 72-configuration sweep ([full table](docs/artifacts/pha
 
 ## Architecture
 
-![FPGATrain Architecture](docs/architecture.svg)
+![FPGATrain Architecture](docs/assets/architecture.jpg)
 
 ---
 

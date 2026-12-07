@@ -99,7 +99,46 @@ Selected points from the 72-configuration sweep ([full table](docs/artifacts/pha
 
 ## Architecture
 
-![FPGATrain Architecture](docs/assets/architecture.png)
+```mermaid
+flowchart LR
+    subgraph PY["Python Toolkit (src/fpgatrain + model/)"]
+        direction TB
+        CLI["CLI & Public API\n(cli.py, api.py, config.py)"]
+        RT["SimulatedRuntime\n(python | verilator)"]
+        REF["MlpTrainerRef\n(Bit-Exact Fixed-Point)"]
+        BENCH["Benchmark & Parity\n(benchmarks.py, 56 tests)"]
+        CLI --> RT --> REF
+        BENCH --> REF
+    end
+
+    subgraph RTL["Verilog-2001 Core (rtl/ft_mlp_trainer.v)"]
+        direction TB
+        CTRL["Control & Continual Learning\n(ft_train_ctrl, ft_task_gate, ft_replay_buf)"]
+        FWD["Forward & Loss\n(ft_dense_fwd + acc_pipe_reg, ft_relu, ft_loss_grad)"]
+        BWD["Backward & Optimizer\n(ft_dense_bwd + tile_base_q/gout_rd_q, ft_sgd_update)"]
+        MEM["On-Chip BRAM (135/135 @ mnist_scale)\n(u_w_shadow_ram 7-bank + w_sh_rdata_r, u_vw_ram)"]
+        PRNG["7x Isolated 16-bit LFSRs\n(ft_lfsr, ft_stoch_round, ft_pow2_scale)"]
+        CTRL --> FWD --> BWD
+        MEM --> FWD
+        MEM --> BWD
+        BWD --> MEM
+        PRNG -.-> FWD
+        PRNG -.-> BWD
+    end
+
+    subgraph BRD["Nexys A7-100T Wrapper (rtl/board/)"]
+        direction TB
+        CLK["ft_clk_gen & ft_reset_sync\n(100 MHz MMCM)"]
+        UART["UART PHY & Parser\n(ft_uart_rx/tx, ft_cmd_parser)"]
+        TOP["ft_board_top (USE_MOMENTUM=0)\nsmall: +0.040 ns @ 100 MHz | mnist: -0.846 ns (~92.2 MHz)"]
+        CLK --> TOP
+        UART <--> TOP
+    end
+
+    RT -->|"Verilator C++ / cocotb"| RTL
+    BENCH -.->|"0-mismatch parity (4x4x3 to 784x128x10)"| BWD
+    TOP <-->|"Host W/B + 1k-step UART parity"| CTRL
+```
 
 ---
 

@@ -141,6 +141,7 @@ module ft_dense_bwd #(
     reg [IN_IDX_W-1:0]   in_idx;
     reg [OUT_IDX_W-1:0]  out_idx;
     reg                  ext_pipe_wait;
+    reg [ADDR_WIDTH-1:0] tile_base_q;
     reg [TILE_IDX_W-1:0] tile_idx;
 
     localparam integer W_NBANKS     = (DEPTH_W > MEMORY_BANK_DEPTH) ? MEMORY_BANK_COUNT : 1;
@@ -289,12 +290,14 @@ module ft_dense_bwd #(
                 next_in_idx   = in_idx + {{(IN_IDX_W-1){1'b0}}, 1'b1};
                 next_tile_idx = {TILE_IDX_W{1'b0}};
             end else if (state == ST_GIN_MAC) begin
-                next_tile_idx = tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+                next_tile_idx = ext_pipe_wait ? tile_idx : (tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1});
             end
             for (wk_i = 0; wk_i < P; wk_i = wk_i + 1) begin
                 if (($unsigned(next_tile_idx) * P + wk_i) < OUT_DIM) begin
                     /* verilator lint_off WIDTHTRUNC */
-                    w_next_idx = ((($unsigned(next_tile_idx) * P) + wk_i) * IN_DIM) + {{(32-IN_IDX_W){1'b0}}, next_in_idx};
+                    w_next_idx = (P == 1 && EXT_W_PIPE != 0)
+                        ? ({{(32-ADDR_WIDTH){1'b0}}, tile_base_q} + {{(32-IN_IDX_W){1'b0}}, next_in_idx})
+                        : (((($unsigned(next_tile_idx) * P) + wk_i) * IN_DIM) + {{(32-IN_IDX_W){1'b0}}, next_in_idx});
                     /* verilator lint_on WIDTHTRUNC */
                     if (W_NBANKS == 1) begin
                         w_ram_re[wk_i]    = 1'b1;
@@ -708,6 +711,7 @@ module ft_dense_bwd #(
                             if ({{(32-OUT_IDX_W){1'b0}}, out_idx} == (OUT_DIM - 1)) begin
                                 // Stage 1 complete and final weight_grad accepted -> Stage 2
                                 tile_idx      <= {TILE_IDX_W{1'b0}};
+                                tile_base_q   <= {ADDR_WIDTH{1'b0}};
                                 acc_reg       <= {ACC_WIDTH{1'b0}};
                                 gin_acc_sat_q <= 1'b0;
                                 ext_pipe_wait <= (EXT_W_PIPE != 0);
@@ -739,6 +743,7 @@ module ft_dense_bwd #(
                             state            <= ST_GIN_REQ;
                         end else begin
                             tile_idx      <= tile_idx + {{(TILE_IDX_W-1){1'b0}}, 1'b1};
+                            tile_base_q   <= tile_base_q + IN_DIM[ADDR_WIDTH-1:0];
                             ext_pipe_wait <= (EXT_W_PIPE != 0);
                         end
                     end

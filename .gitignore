@@ -57,3 +57,7 @@ MNIST/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Vivado temporary outputs
+clockInfo.txt
+dfx_runtime.txt

@@ -179,8 +179,10 @@ async def test_board_trainer_integration(dut) -> None:
         if (int(dut.led.value) & 1) == 1 and int(dut.sys_rst_n.value) == 1:
             break
 
-    # Board is built with USE_MOMENTUM=0 (plain SGD), so the reference must match; momentum is not covered by this board test.
-    cfg = MLPConfig(num_layers=2, in_dim=4, hidden_dim=4, out_dim=3, batch_size=1, use_momentum=False)
+    # Board uses USE_MOMENTUM=0 (plain SGD); momentum is not covered here.
+    cfg = MLPConfig(
+        num_layers=2, in_dim=4, hidden_dim=4, out_dim=3, batch_size=1, use_momentum=False
+    )
     rng = random.Random(20261203)
     flat_w = [rng.randint(-128, 127) for _ in range(28)]
     flat_b = [rng.randint(-64, 63) for _ in range(7)]

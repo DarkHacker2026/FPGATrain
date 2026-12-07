@@ -130,7 +130,7 @@ fusesoc --cores-root . run --target=sim fpgatrain:lib:ft_cores
 
 - **Target FPGA:** AMD Artix-7 (`xc7a100tcsg324-1`, `Vivado v.2025.2`, `100 MHz` generic clock)
 - **`small_regression` (`4->4->3`):** `IMPLEMENTED (Vivado)` — `2,298` LUTs (`3.62%`), `2,597` FFs (`2.05%`), `8` DSPs (`3.33%`), `0` BRAM, `WNS = +0.039 ns` (meets `100 MHz`), `0.112 W` estimated power.
-- **`mnist_scale` (`784->128->10`):** `IMPLEMENTED (Vivado)` — `15,516` LUTs (`24.47%`), `19,393` FFs (`15.29%`), `9` DSPs (`3.75%`), `135/135` BRAM (`100.00%`), `WNS = -4.107 ns` at `100 MHz` (`~70.8 MHz` characterized Fmax; targets ~70 MHz on `xc7a100tcsg324-1`), `0.218 W` estimated power.
+- **`mnist_scale` (`784->128->10`):** `IMPLEMENTED (Vivado)` — `135/135` BRAM (`100.00%`), `WNS = -0.846 ns` (`TNS = -60.893 ns`) at `100 MHz` (`~92.2 MHz` est. Fmax on `xc7a100tcsg324-1`, Vivado reports only; 100 MHz not met).
 - **Details:** See [`docs/vivado_results.md`](docs/vivado_results.md) and [`reports/vivado/summary.md`](reports/vivado/summary.md). These are Vivado estimates, not measured board performance.
 
 ---

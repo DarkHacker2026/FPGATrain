@@ -25,6 +25,8 @@ Note: `impl_timing.rpt` was generated with `-max_paths 1`, so only the worst set
 | `mnist_scale` (`17148c6`) | -2.128 | -4.107 | -6366.571 | +0.027 | ~82.5 | `W0_DEPTH`/`TOTAL_W` 17-bit fix applied; 5-step `784x128x10` parity: 0 mismatches |
 | `small_regression` (`d2a61b5`) | +0.177 | +0.039 | 0.000 | +0.049 | ~101.8 | Stage 2 `acc_pipe_reg`/`sat_pipe_reg` in `ft_dense_fwd`; meets 100 MHz |
 | `mnist_scale` (`d2a61b5`) | -2.051 | -4.107 | -860.958 | +0.085 | ~83.0 | Stage 2 `acc_pipe_reg`/`sat_pipe_reg`; TNS reduced 86%; 5-step `784x128x10` parity: 0 mismatches |
+| `small_regression` (`0768ac2`) | +0.445 | +0.039 | 0.000 | +0.038 | ~104.7 | Stage 3 `u_bwd0` `w_sh_rdata_r`; meets 100 MHz |
+| `mnist_scale` (`0768ac2`) | -1.340 | -4.107 | -434.589 | +0.027 | ~88.2 | Stage 3 `u_bwd0` `w_sh_rdata_r`; TNS reduced 97.7% vs baseline; 5-step `784x128x10` parity: 0 mismatches |
 
 ### New Critical Path (`mnist_scale`, `-2.307 ns`)
 - **Path:** `u_fwd0/out_idx_reg[1]_replica_1/C -> u_fwd0/acc_mem_reg[123][22]/D` (Logic Levels: 7, `DSP48E1=1 LUT4=1 LUT5=2 LUT6=3`).

@@ -169,6 +169,7 @@ module ft_dense_bwd #(
         .rd_data (act_ram_rdata)
     );
     reg signed [GRAD_OUT_WIDTH-1:0] gout_mem [0:OUT_DIM-1];
+    reg signed [GRAD_OUT_WIDTH-1:0] gout_rd_q;
 
     /* verilator lint_off UNUSEDSIGNAL */
     reg  [W_NBANKS-1:0]             w_bank_we;
@@ -451,7 +452,7 @@ module ft_dense_bwd #(
                 /* verilator lint_off WIDTHEXPAND */
                 w_op   = (EXT_W_PORT != 0) ? $signed(ext_w_rdata) : ((W_NBANKS > 1) ? $signed(w_ram_rdata[w_rd_bank_q[k]]) : $signed(w_ram_rdata[k]));
                 /* verilator lint_on WIDTHEXPAND */
-                g_op   = gout_mem[idx_o];
+                g_op   = (P == 1 && EXT_W_PIPE != 0) ? gout_rd_q : gout_mem[idx_o];
                 prod_k = w_op * g_op;
 
                 if (SHIFT_R_MAC == 0) begin
@@ -730,6 +731,9 @@ module ft_dense_bwd #(
                 end
 
                 ST_GIN_MAC: begin
+                    /* verilator lint_off WIDTHEXPAND */
+                    if (P == 1 && EXT_W_PIPE != 0) gout_rd_q <= gout_mem[next_tile_idx];
+                    /* verilator lint_on WIDTHEXPAND */
                     if (ext_pipe_wait) begin
                         ext_pipe_wait <= 1'b0;
                     end else begin

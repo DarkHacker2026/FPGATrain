@@ -981,7 +981,7 @@ module ft_mlp_trainer #(
 
     wire [15:0] abs_lg_g = lg_g_d[GRAD_WIDTH-1] ? (-lg_g_d) : lg_g_d;
     wire [15:0] abs_rg0  = rg0_out_d[GRAD_WIDTH-1] ? (-rg0_out_d) : rg0_out_d;
-    wire [NUM_LAYERS-1:0] eff_fmask = ADAPT_ENABLE ? pc_freeze_mask : tg_freeze_mask;
+    wire [NUM_LAYERS-1:0] eff_fmask = (ADAPT_ENABLE != 0) ? pc_freeze_mask : tg_freeze_mask;
 
     wire host_w_wr_is_l0;
     wire host_b_wr_is_l0;
